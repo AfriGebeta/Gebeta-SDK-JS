@@ -57,7 +57,8 @@ export function resolveBuildings3DOptions(
   return {
     theme: options.theme ?? 'light',
     tilesUrl: options.tilesUrl ?? API.Map.Constants.BUILDINGS_3D.TILES_URL,
-    minZoom: options.minZoom ?? 14,
+    // No building tiles exist below the tileset's min zoom.
+    minZoom: Math.max(options.minZoom ?? 14, API.Map.Constants.BUILDINGS_3D.MIN_ZOOM),
     heightScale: options.heightScale ?? 1,
     glassFacades: options.glassFacades ?? true,
     sky: options.sky ?? true,

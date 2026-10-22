@@ -66,6 +66,7 @@
 
   <script src="https://tiles.gebeta.app/static/current/gebeta-maps.umd.js"></script>
   <script src="config.js"></script>
+  <script src="buildings-3d-bench.js"></script>
   <script>
     var PLACES = {
       'CBE Tower': { center: [38.7548, 9.0150], zoom: 16.6, bearing: -20 },
@@ -105,6 +106,12 @@
       });
       map.on('pitch', function() { document.getElementById('pitch').value = Math.round(map.getPitch()); });
       window.dispatchEvent(new CustomEvent('gebeta:map', { detail: map }));
+      if (params.get('bench')) {
+        // Let the landmark model and first view settle before measuring.
+        map.once('idle', function() {
+          setTimeout(function() { runBuildings3DBenchmark(map, tilesUrl); }, 1500);
+        });
+      }
 
       var places = document.getElementById('places');
       Object.keys(PLACES).forEach(function(name) {

@@ -44,7 +44,7 @@ export const BUILDINGS_3D = {
   /** Tileset coverage `[west, south, east, north]` — Addis Ababa */
   BOUNDS: [38.63, 8.82, 38.95, 9.12] as [number, number, number, number],
   /** Zoom range baked into the tiles; MapLibre overzooms past MAX_ZOOM */
-  MIN_ZOOM: 13,
+  MIN_ZOOM: 14,
   MAX_ZOOM: 16,
   /** Camera pitch applied when 3D buildings are enabled and no pitch is given */
   DEFAULT_PITCH: 60,

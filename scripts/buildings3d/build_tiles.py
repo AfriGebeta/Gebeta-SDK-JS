@@ -44,7 +44,10 @@ SOURCE_URL = (
 )
 # Keep in sync with BUILDINGS_3D.BOUNDS in packages/api/src/constants/index.ts
 BOUNDS = (38.63, 8.82, 38.95, 9.12)
-MIN_ZOOM, MAX_ZOOM = 13, 16
+# Buildings render from z14; z13 tiles were never requested. Keep in sync with BUILDINGS_3D.
+MIN_ZOOM, MAX_ZOOM = 14, 16
+# Per-tile cap: tippecanoe drops the smallest footprints at low zooms until tiles fit.
+MAX_TILE_BYTES = 250_000
 # GBA marks unknown heights as -999. One storey is a sensible floor for Addis.
 FALLBACK_HEIGHT = 3.5
 MIN_HEIGHT, MAX_HEIGHT = 3.0, 220.0  # tallest building in Addis is ~209 m (CBE HQ)
@@ -202,7 +205,8 @@ def surveyed_height_lookup(surveyed):
 def clean_height(h):
     if h is None or not math.isfinite(h) or h <= 0:
         return FALLBACK_HEIGHT
-    return round(min(max(h, MIN_HEIGHT), MAX_HEIGHT), 1)
+    # Whole meters: estimates are only good to a few meters, and ints encode smaller.
+    return int(round(min(max(h, MIN_HEIGHT), MAX_HEIGHT)))
 
 
 def write_geojsonseq(sparse_path, group_ids, out_path, surveyed_height):
@@ -235,7 +239,8 @@ def write_geojsonseq(sparse_path, group_ids, out_path, surveyed_height):
                     raised += 1
                 feature = {
                     'type': 'Feature',
-                    'properties': {'height': height, 'min_height': 0},
+                    # min_height is always 0 here; the style defaults it, so it isn't stored.
+                    'properties': {'height': height},
                     'geometry': mapping(shape),
                 }
                 out.write(json.dumps(feature, separators=(',', ':')) + '\n')
@@ -293,7 +298,7 @@ def main():
     subprocess.run([
         'tippecanoe', '-e', tiles, '-l', 'buildings', '-Z', str(MIN_ZOOM), '-z', str(MAX_ZOOM),
         '--no-tile-compression', '--drop-smallest-as-needed', '--simplify-only-low-zooms',
-        '--maximum-tile-bytes=1500000', '--generate-ids', '--force', '--quiet', '-P', seq,
+        f'--maximum-tile-bytes={MAX_TILE_BYTES}', '--generate-ids', '--force', '--quiet', '-P', seq,
     ], check=True)
     log(f'done: {tiles}')
 

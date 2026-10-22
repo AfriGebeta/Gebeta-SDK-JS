@@ -291,7 +291,7 @@ export interface Buildings3DOptions {
   theme?: Buildings3DTheme;
   /** Vector tile URL template for the 3D buildings tileset (default: Gebeta-hosted Addis Ababa tiles) */
   tilesUrl?: string;
-  /** Zoom at which buildings start rising out of the ground (default: 14) */
+  /** Zoom at which buildings start rising out of the ground (default and minimum: 14) */
   minZoom?: number;
   /** Height multiplier applied to every building (default: 1) */
   heightScale?: number;
