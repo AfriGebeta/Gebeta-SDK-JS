@@ -37,6 +37,27 @@ sdk.init({
 });
 ```
 
+## Choosing glass towers
+
+`glass` decides which buildings render as glass towers. Every building carries `height`
+(meters) and, where OpenStreetMap knows it, `material` (`glass`, `concrete`, `brick`, ...).
+
+```js
+sdk.setBuildings3D({ glass: { minHeight: 40 } }); // default: 40 m and taller
+sdk.setBuildings3D({ glass: { minHeight: 60 } }); // only very tall towers
+sdk.setBuildings3D({ glass: { minHeight: null } }); // only buildings tagged as glass
+sdk.setBuildings3D({ glass: { useMaterial: false } }); // height only, ignore material
+sdk.setBuildings3D({ glass: { filter: ['>=', ['get', 'height'], 25] } }); // any filter
+sdk.setBuildings3D({ glass: false }); // no glass towers
+```
+
+The same `glass` object works in `init({ buildings3D: { glass } })` and the React and React
+Native `buildings3D` prop.
+
+By default material data wins over height: a building tagged `glass` is glass at any height,
+and one tagged with another material is never glass. Glass is a styling choice unless material
+data says otherwise, so tagging `building:material` in OpenStreetMap makes it accurate.
+
 ## Change at runtime
 
 ```js

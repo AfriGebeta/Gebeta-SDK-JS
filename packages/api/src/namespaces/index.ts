@@ -40,6 +40,7 @@ export namespace API {
       export type SatelliteToggleOptions = MapModule.Map.Types.SatelliteToggleOptions;
       export type Buildings3DOptions = MapModule.Map.Types.Buildings3DOptions;
       export type Buildings3DTheme = MapModule.Map.Types.Buildings3DTheme;
+      export type GlassRule = MapModule.Map.Types.GlassRule;
     }
     export const Enums = MapModule.Map.Enums;
     export const Constants = MapModule.Map.Constants;

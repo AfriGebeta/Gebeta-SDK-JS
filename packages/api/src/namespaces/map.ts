@@ -8,6 +8,7 @@ export namespace Map {
     export type SatelliteToggleOptions = import('../types/options').SatelliteToggleOptions;
     export type Buildings3DOptions = import('../types/options').Buildings3DOptions;
     export type Buildings3DTheme = import('../types/options').Buildings3DTheme;
+    export type GlassRule = import('../types/options').GlassRule;
   }
 
   export const Enums = {

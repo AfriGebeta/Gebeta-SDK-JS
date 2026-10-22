@@ -2,6 +2,7 @@ export {
   applyBuildings3D,
   resolveBuildings3DOptions,
   glassFacadeImageId,
+  glassFilter,
   BUILDINGS_3D_SOURCE_ID,
   BUILDINGS_3D_LAYER_IDS,
   GLASS_MIN_HEIGHT,

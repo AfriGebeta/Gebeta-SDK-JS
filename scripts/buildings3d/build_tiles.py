@@ -12,6 +12,7 @@ footprint overlaps one of those, the taller of the two wins.
 
 Pipeline:
   0. Fetch Gebeta building tiles (z15) over Addis; keep buildings with a non-default height.
+     Fetch facade materials (OSM building:material) from Overture, if reachable.
   1. Read the Parquet footer and pick the row groups whose bbox stats touch Addis.
   2. Download only those byte ranges (resumable, parallel) into a sparse local copy.
      The full 5x5 degree file is 1.8 GB and the host is slow; Addis needs ~150 MB.
@@ -35,6 +36,10 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+OVERTURE_RELEASE = '2026-10-21.0'
+OVERTURE_URL = (
+    f's3://overturemaps-us-west-2/release/{OVERTURE_RELEASE}/theme=buildings/type=building/*'
+)
 GEBETA_BUILDINGS_URL = 'https://tiles.gebeta.app/tiles/l1/{z}/{x}/{y}.pbf'
 GEBETA_ZOOM = 15
 # OSM buildings without height/levels tags get this render_height in Gebeta tiles.
@@ -180,26 +185,64 @@ def gebeta_surveyed_heights(api_key, cache_path, workers):
     return surveyed
 
 
-def surveyed_height_lookup(surveyed):
-    """Return f(shape) -> surveyed height of an overlapping OSM footprint, or None."""
+def overlap_lookup(items):
+    """Return f(shape) -> values of `items` ((wkb, value) pairs) whose footprint is the same
+    building, i.e. shares at least half of the smaller footprint."""
     from shapely import STRtree, wkb
 
-    shapes = [wkb.loads(g) for g, _ in surveyed]
-    heights = [h for _, h in surveyed]
-    tree = STRtree(shapes)
+    shapes = [wkb.loads(g) for g, _ in items]
+    values = [v for _, v in items]
+    tree = STRtree(shapes) if shapes else None
 
     def lookup(shape):
-        best = None
+        if tree is None:
+            return []
+        found = []
         for i in tree.query(shape):
             other = shapes[i]
-            if not other.is_valid:
-                continue
-            # Same building if they share at least half of the smaller footprint.
-            if shape.intersection(other).area >= 0.5 * min(shape.area, other.area):
-                best = max(best or 0, heights[i])
-        return best
+            if other.is_valid and shape.intersection(other).area >= 0.5 * min(shape.area, other.area):
+                found.append(values[i])
+        return found
 
     return lookup
+
+
+def surveyed_height_lookup(surveyed):
+    """Return f(shape) -> surveyed height of an overlapping OSM footprint, or None."""
+    lookup = overlap_lookup(surveyed)
+    return lambda shape: max(lookup(shape), default=None)
+
+
+def overture_materials(cache_path):
+    """(wkb, material) for Addis buildings whose facade material is known (OSM
+    `building:material` via Overture). Returns [] if Overture can't be reached: materials are
+    an enhancement, the tiles build without them."""
+    import duckdb
+
+    con = duckdb.connect()
+    if not os.path.exists(cache_path):
+        con.sql("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial;"
+                "SET s3_region='us-west-2'; SET http_retries=10;")
+        w, s, e, n = BOUNDS
+        query = f"""
+            COPY (
+              SELECT lower(facade_material) AS material, ST_AsWKB(geometry) AS geometry
+              FROM read_parquet('{OVERTURE_URL}', hive_partitioning=1)
+              WHERE bbox.xmin BETWEEN {w} AND {e} AND bbox.ymin BETWEEN {s} AND {n}
+                AND facade_material IS NOT NULL
+            ) TO '{cache_path}' (FORMAT parquet)
+        """
+        for attempt in range(3):
+            try:
+                con.sql(query)
+                break
+            except duckdb.Error as error:
+                log(f'  overture query failed ({str(error)[:80]}), attempt {attempt + 1}/3')
+        else:
+            log('  skipping materials: Overture unreachable')
+            return []
+    rows = con.sql(f"SELECT geometry, material FROM '{cache_path}'").fetchall()
+    return [(bytes(g), m) for g, m in rows]
 
 
 def clean_height(h):
@@ -209,14 +252,31 @@ def clean_height(h):
     return int(round(min(max(h, MIN_HEIGHT), MAX_HEIGHT)))
 
 
-def write_geojsonseq(sparse_path, group_ids, out_path, surveyed_height):
+def fill_empty_tiles(tiles_dir):
+    """tippecanoe skips tiles with no buildings. Inside BOUNDS the map still requests them, and
+    a 404 shows up as an error in the browser console, so write 0-byte (valid, empty) tiles."""
+    added = 0
+    for z in range(MIN_ZOOM, MAX_ZOOM + 1):
+        x0, y0 = lnglat_to_tile(BOUNDS[0], BOUNDS[3], z)
+        x1, y1 = lnglat_to_tile(BOUNDS[2], BOUNDS[1], z)
+        for x in range(x0, x1 + 1):
+            for y in range(y0, y1 + 1):
+                path = os.path.join(tiles_dir, str(z), str(x), f'{y}.pbf')
+                if not os.path.exists(path):
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    open(path, 'wb').close()
+                    added += 1
+    return added
+
+
+def write_geojsonseq(sparse_path, group_ids, out_path, surveyed_height, material_of):
     import pyarrow.parquet as pq
     from shapely import wkb
     from shapely.geometry import box, mapping
 
     clip = box(*BOUNDS)
     pf = pq.ParquetFile(sparse_path)
-    count = known = raised = 0
+    count = known = raised = with_material = 0
     with open(out_path, 'w') as out:
         for gid in group_ids:
             table = pf.read_row_group(gid, columns=['height', 'bbox', 'geometry'])
@@ -237,21 +297,29 @@ def write_geojsonseq(sparse_path, group_ids, out_path, surveyed_height):
                 if surveyed and height < surveyed <= MAX_HEIGHT:
                     height = clean_height(surveyed)
                     raised += 1
+                # min_height is always 0 here; the style defaults it, so it isn't stored.
+                properties = {'height': height}
+                materials = material_of(shape)
+                if materials:
+                    # The SDK's glass rule reads this: `glass` forces glass, others rule it out.
+                    properties['material'] = materials[0]
+                    with_material += 1
                 feature = {
                     'type': 'Feature',
-                    # min_height is always 0 here; the style defaults it, so it isn't stored.
-                    'properties': {'height': height},
+                    'properties': properties,
                     'geometry': mapping(shape),
                 }
                 out.write(json.dumps(feature, separators=(',', ':')) + '\n')
     log(f'{count} buildings, {known} with GBA height ({known / max(count, 1):.1%}), '
-        f'{raised} raised to surveyed OSM height')
+        f'{raised} raised to surveyed OSM height, {with_material} with a facade material')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--out', default='build/buildings3d', help='output directory')
     parser.add_argument('--workers', type=int, default=24)
+    parser.add_argument('--skip-materials', action='store_true',
+                        help="don't fetch facade materials from Overture")
     args = parser.parse_args()
 
     import duckdb
@@ -288,9 +356,16 @@ def main():
         api_key, os.path.join(args.out, 'surveyed-heights.json'), args.workers)
     log(f'{len(surveyed)} surveyed buildings')
 
+    materials = []
+    if not args.skip_materials:
+        log('fetching facade materials from Overture')
+        materials = overture_materials(os.path.join(args.out, 'overture-materials.parquet'))
+        log(f'{len(materials)} buildings with a known facade material')
+
     seq = os.path.join(args.out, 'addis-buildings.geojsonseq')
     log('extracting buildings')
-    write_geojsonseq(sparse, [g[0] for g in hits], seq, surveyed_height_lookup(surveyed))
+    write_geojsonseq(sparse, [g[0] for g in hits], seq, surveyed_height_lookup(surveyed),
+                     overlap_lookup(materials))
 
     tiles = os.path.join(args.out, 'tiles')
     shutil.rmtree(tiles, ignore_errors=True)
@@ -300,6 +375,7 @@ def main():
         '--no-tile-compression', '--drop-smallest-as-needed', '--simplify-only-low-zooms',
         f'--maximum-tile-bytes={MAX_TILE_BYTES}', '--generate-ids', '--force', '--quiet', '-P', seq,
     ], check=True)
+    log(f'{fill_empty_tiles(tiles)} empty tiles written for areas without buildings')
     log(f'done: {tiles}')
 
 

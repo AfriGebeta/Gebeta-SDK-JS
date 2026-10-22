@@ -5,7 +5,9 @@ import {
   BUILDINGS_3D_SOURCE_ID,
   BUILDINGS_3D_LAYER_IDS,
   glassFacadeImageId,
+  glassFilter,
 } from './applyBuildings3D';
+import { createExpression } from '@maplibre/maplibre-gl-style-spec';
 import type { StyleSpec } from './applyBuildings3D';
 import { createGlassFacadeImage } from './facade';
 
@@ -37,6 +39,7 @@ describe('resolveBuildings3DOptions', () => {
       tilesUrl: API.Map.Constants.BUILDINGS_3D.TILES_URL,
       minZoom: 14,
       heightScale: 1,
+      glass: {},
       glassFacades: true,
       sky: true,
       occludeLabels: true,
@@ -131,6 +134,48 @@ describe('applyBuildings3D', () => {
     expect((style.sources![BUILDINGS_3D_SOURCE_ID] as { tiles: string[] }).tiles).toEqual([
       'http://localhost:8080/{z}/{x}/{y}.pbf',
     ]);
+  });
+});
+
+describe('glassFilter', () => {
+  /** Evaluate a filter the way MapLibre does, against a feature with these properties. */
+  function isGlass(rule: Parameters<typeof glassFilter>[0], properties: Record<string, unknown>) {
+    const filter = glassFilter(rule);
+    if (!filter) return false;
+    const expression = createExpression(filter, { type: 'boolean' } as never);
+    if (expression.result !== 'success') throw new Error(JSON.stringify(expression.value));
+    return expression.value.evaluate({ zoom: 16 }, { type: 'Polygon', properties } as never);
+  }
+
+  it('defaults to 40 m and taller', () => {
+    expect(isGlass({}, { height: 45 })).toBe(true);
+    expect(isGlass({}, { height: 30 })).toBe(false);
+  });
+
+  it('honours a custom height', () => {
+    expect(isGlass({ minHeight: 60 }, { height: 45 })).toBe(false);
+    expect(isGlass({ minHeight: 20 }, { height: 25 })).toBe(true);
+  });
+
+  it('lets material data override height', () => {
+    expect(isGlass({}, { height: 12, material: 'glass' })).toBe(true);
+    expect(isGlass({}, { height: 80, material: 'concrete' })).toBe(false);
+    expect(isGlass({ useMaterial: false }, { height: 80, material: 'concrete' })).toBe(true);
+  });
+
+  it('can be material-only, custom, or off', () => {
+    expect(isGlass({ minHeight: null }, { height: 80 })).toBe(false);
+    expect(isGlass({ minHeight: null }, { height: 8, material: 'glass' })).toBe(true);
+    expect(isGlass({ filter: ['>=', ['get', 'height'], 25] }, { height: 26 })).toBe(true);
+    expect(glassFilter(false)).toBeNull();
+    expect(glassFilter({ minHeight: null, useMaterial: false })).toBeNull();
+  });
+
+  it('drops the glass layers when nothing is glass', () => {
+    const ids = applyBuildings3D(baseStyle(), { glass: false }).layers!.map(l => l.id);
+    expect(ids).toContain(BUILDINGS_3D_LAYER_IDS.walls);
+    expect(ids).not.toContain(BUILDINGS_3D_LAYER_IDS.glass);
+    expect(ids).not.toContain(BUILDINGS_3D_LAYER_IDS.roof);
   });
 });
 

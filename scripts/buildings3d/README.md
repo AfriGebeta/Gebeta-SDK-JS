@@ -24,8 +24,11 @@ reads Gebeta's own building tiles (z15) and, where a footprint overlaps an OSM b
 surveyed height (`render_height` from `height`/`building:levels` tags), uses the taller value.
 Adding height or levels tags to tall buildings in OpenStreetMap directly improves the skyline.
 
-Output: `build/buildings3d/tiles/{z}/{x}/{y}.pbf`, z14–16, layer `buildings`, property
-`height` (whole meters), feature ids for landmark replacement. Tiles are capped at 250 KB:
+Output: `build/buildings3d/tiles/{z}/{x}/{y}.pbf`, z14–16, layer `buildings`, properties
+`height` (whole meters) and, where OpenStreetMap tags it, `material` (facade material via
+Overture; drives the SDK's glass rule), feature ids for landmark replacement. Tiles with no
+buildings inside the bounds are written as empty files so the map doesn't log 404s. Pass
+`--skip-materials` if Overture's S3 bucket is unreachable. Tiles are capped at 250 KB:
 at z14–15 the smallest footprints are dropped to fit; z16 keeps every building.
 
 ## Deploy

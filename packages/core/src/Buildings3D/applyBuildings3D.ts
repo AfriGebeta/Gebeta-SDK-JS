@@ -15,8 +15,23 @@ export const BUILDINGS_3D_LAYER_IDS = {
 /** Feature-state key that hides a building's extrusion (set where a landmark model stands). */
 export const LANDMARK_FEATURE_STATE = 'landmark';
 
-/** Buildings at or above this height (meters) get glass facades. */
+/** Default glass rule: buildings at or above this height (meters) are glass. */
 export const GLASS_MIN_HEIGHT = 40;
+
+/**
+ * Turn a glass rule into a MapLibre filter expression selecting glass buildings.
+ * @returns The filter, or `null` when no building is glass.
+ */
+export function glassFilter(rule: API.Map.Types.GlassRule | false = {}): unknown[] | null {
+  if (rule === false) return null;
+  if (rule.filter) return rule.filter;
+  const minHeight = rule.minHeight === undefined ? GLASS_MIN_HEIGHT : rule.minHeight;
+  const byHeight: unknown =
+    minHeight === null ? false : ['>=', ['to-number', ['get', 'height'], 0], minHeight];
+  if (rule.useMaterial === false) return byHeight === false ? null : (byHeight as unknown[]);
+  // Known material wins: tagged glass is always glass, any other material never is.
+  return ['case', ['has', 'material'], ['==', ['get', 'material'], 'glass'], byHeight];
+}
 
 /** Sprite id of the generated facade texture for a theme. */
 export function glassFacadeImageId(theme: API.Map.Types.Buildings3DTheme): string {
@@ -60,6 +75,7 @@ export function resolveBuildings3DOptions(
     // No building tiles exist below the tileset's min zoom.
     minZoom: Math.max(options.minZoom ?? 14, API.Map.Constants.BUILDINGS_3D.MIN_ZOOM),
     heightScale: options.heightScale ?? 1,
+    glass: options.glass ?? {},
     glassFacades: options.glassFacades ?? true,
     sky: options.sky ?? true,
     occludeLabels: options.occludeLabels ?? true,
@@ -136,7 +152,7 @@ function createExtrusionLayers(
   options: ResolvedBuildings3DOptions,
   palette: Buildings3DPalette
 ): StyleLayer[] {
-  const { minZoom, heightScale, glassFacades, theme } = options;
+  const { minZoom, heightScale, glassFacades, theme, glass: glassRule } = options;
   const sourceLayer = API.Map.Constants.BUILDINGS_3D.SOURCE_LAYER;
   // A landmark model replaces its building: feature-state `landmark` flattens the extrusion.
   const unlessLandmark = (value: unknown) => [
@@ -158,7 +174,7 @@ function createExtrusionLayers(
     value,
   ];
   const fadeIn = ['interpolate', ['linear'], ['zoom'], minZoom, 0, minZoom + 0.3, 1];
-  const isTall = ['>=', ['to-number', ['get', 'height'], 0], GLASS_MIN_HEIGHT];
+  const isGlass = glassFilter(glassRule);
   const common = {
     type: 'fill-extrusion',
     source: BUILDINGS_3D_SOURCE_ID,
@@ -169,7 +185,7 @@ function createExtrusionLayers(
   const walls: StyleLayer = {
     ...common,
     id: BUILDINGS_3D_LAYER_IDS.walls,
-    filter: ['!', isTall],
+    ...(isGlass ? { filter: ['!', isGlass] } : {}),
     paint: {
       'fill-extrusion-color': [
         'interpolate',
@@ -187,7 +203,7 @@ function createExtrusionLayers(
   const glass: StyleLayer = {
     ...common,
     id: BUILDINGS_3D_LAYER_IDS.glass,
-    filter: isTall,
+    filter: isGlass,
     paint: {
       ...(glassFacades
         ? { 'fill-extrusion-pattern': glassFacadeImageId(theme) }
@@ -203,7 +219,7 @@ function createExtrusionLayers(
   const roof: StyleLayer = {
     ...common,
     id: BUILDINGS_3D_LAYER_IDS.roof,
-    filter: isTall,
+    filter: isGlass,
     paint: {
       'fill-extrusion-color': palette.roof,
       'fill-extrusion-height': grow(['+', height, 0.6]),
@@ -212,6 +228,7 @@ function createExtrusionLayers(
     },
   };
 
+  if (!isGlass) return [walls];
   return glassFacades ? [walls, glass, roof] : [walls, glass];
 }
 

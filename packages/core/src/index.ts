@@ -28,6 +28,7 @@ export {
   resolveBuildings3DOptions,
   createGlassFacadeImage,
   glassFacadeImageId,
+  glassFilter,
   BUILDINGS_3D_SOURCE_ID,
   BUILDINGS_3D_LAYER_IDS,
   LANDMARK_FEATURE_STATE,

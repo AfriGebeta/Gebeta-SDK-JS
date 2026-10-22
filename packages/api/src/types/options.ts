@@ -284,6 +284,30 @@ export interface HttpTrackingManagerOptions {
 export type Buildings3DTheme = 'light' | 'dark';
 
 /**
+ * Rule for which buildings render as glass. Each building has `height` (meters) and, when the
+ * source data knows it, `material` (OpenStreetMap `building:material` values such as `glass`,
+ * `concrete`, `brick`).
+ *
+ * @example
+ * ```ts
+ * glass: { minHeight: 60 }                 // only very tall towers
+ * glass: { minHeight: null }               // only buildings tagged as glass
+ * glass: { filter: ['>=', ['get', 'height'], 25] } // any MapLibre filter expression
+ * ```
+ */
+export interface GlassRule {
+  /** Buildings at least this many meters tall are glass (default: 40). `null` turns the height rule off. */
+  minHeight?: number | null;
+  /**
+   * Let material data override the height rule (default: true): buildings tagged `glass` are
+   * always glass, and buildings tagged with another material never are.
+   */
+  useMaterial?: boolean;
+  /** Custom MapLibre filter expression selecting glass buildings; replaces the rules above. */
+  filter?: unknown[];
+}
+
+/**
  * Options for 3D buildings.
  */
 export interface Buildings3DOptions {
@@ -295,7 +319,12 @@ export interface Buildings3DOptions {
   minZoom?: number;
   /** Height multiplier applied to every building (default: 1) */
   heightScale?: number;
-  /** Render tall buildings (≥ 40 m) with glass curtain-wall facades (default: true) */
+  /**
+   * Which buildings render as glass towers (default: 40 m and taller, refined by material data).
+   * `false` renders every building as plain walls.
+   */
+  glass?: GlassRule | false;
+  /** Textured curtain-wall facades on glass buildings; `false` uses a flat glass color (default: true) */
   glassFacades?: boolean;
   /** Add a sky and horizon fog when the camera is tilted (default: true) */
   sky?: boolean;

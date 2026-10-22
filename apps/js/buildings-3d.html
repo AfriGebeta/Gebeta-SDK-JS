@@ -58,6 +58,10 @@
     <label>Pitch <input type="range" id="pitch" min="0" max="85" value="62" oninput="map.setPitch(+this.value)" /></label>
     <label><input type="checkbox" id="orbit" onchange="toggleOrbit(this.checked)" /> Orbit</label>
 
+    <h4>Glass towers</h4>
+    <label>From <input type="range" id="glass-height" min="20" max="120" step="5" value="40" onchange="setGlassHeight(+this.value)" oninput="document.getElementById('glass-height-value').textContent = this.value + ' m'" /> <span id="glass-height-value">40 m</span></label>
+    <label><input type="checkbox" id="glass-material" checked onchange="setGlassMaterial(this.checked)" /> Use material data</label>
+
     <div class="note">
       Building heights: GlobalBuildingAtlas (TUM, CC BY 4.0).
       Add <code>?tiles=http://localhost:8091/{z}/{x}/{y}.pbf</code> to the URL to use locally built tiles.
@@ -84,8 +88,21 @@
     var map;
     var orbitFrame = null;
 
+    // buildings3D.glass: which buildings render as glass towers.
+    var glass = { minHeight: 40, useMaterial: true };
+
     function buildingsOptions() {
-      return { theme: theme, tilesUrl: tilesUrl };
+      return { theme: theme, tilesUrl: tilesUrl, glass: glass };
+    }
+
+    function setGlassHeight(meters) {
+      glass.minHeight = meters;
+      gebetaMap.setBuildings3D(buildingsOptions());
+    }
+
+    function setGlassMaterial(on) {
+      glass.useMaterial = on;
+      gebetaMap.setBuildings3D(buildingsOptions());
     }
 
     document.addEventListener('DOMContentLoaded', function() {
