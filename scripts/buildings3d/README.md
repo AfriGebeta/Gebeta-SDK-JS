@@ -31,6 +31,24 @@ buildings inside the bounds are written as empty files so the map doesn't log 40
 `--skip-materials` if Overture's S3 bucket is unreachable. Tiles are capped at 250 KB:
 at z14–15 the smallest footprints are dropped to fit; z16 keeps every building.
 
+## Adding facade materials (run overnight)
+
+The material step queries Overture's public S3 bucket, which can be very slow (a run on
+2026-10-22 timed out after 25 minutes). It is safe to leave running unattended:
+
+```bash
+GEBETA_API_KEY=... python3 scripts/buildings3d/build_tiles.py --out build/buildings3d \
+  2>&1 | tee build/buildings3d/run.log
+```
+
+- Every step caches its download in `build/buildings3d/`, so rerunning picks up where it
+  stopped. Once `overture-materials.parquet` exists, materials are never fetched again; delete
+  it to refresh them.
+- If Overture fails three times the script logs `skipping materials` and still builds the tiles
+  without them. Check `run.log` for `with a facade material` to see how many buildings got one.
+- The finished tiles replace `build/buildings3d/tiles`; upload them as below. No SDK change is
+  needed: `buildings3D.glass` uses `material` whenever the tiles have it.
+
 ## Deploy
 
 Upload `tiles/` so it serves at `https://tiles.gebeta.app/tiles/buildings3d/{z}/{x}/{y}.pbf`
