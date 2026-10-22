@@ -32,6 +32,7 @@ sdk.init({
     heightScale: 1, // exaggerate (>1) or flatten (<1) every building
     glassFacades: true, // textured curtain walls on tall buildings
     sky: true, // sky and horizon fog when tilted
+    occludeLabels: true, // glass towers cover labels behind them (low-rise never do)
   },
 });
 ```

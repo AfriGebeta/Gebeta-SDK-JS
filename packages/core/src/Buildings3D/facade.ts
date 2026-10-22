@@ -14,34 +14,32 @@ const BAY = 8; // px per window bay
 
 /**
  * Generate a tileable curtain-wall texture: glass panes separated by mullions, with
- * slight per-pane shading so facades don't look flat. Dark theme lights some windows.
+ * slight per-pane shading so facades don't look flat.
  * Pure and deterministic — no canvas or DOM needed.
  */
 export function createGlassFacadeImage(theme: API.Map.Types.Buildings3DTheme): RgbaImage {
-  const { base, pane, mullion, lit } = BUILDINGS_3D_PALETTES[theme].facade;
-  const [baseRgb, paneRgb, mullionRgb] = [hexToRgb(base), hexToRgb(pane), hexToRgb(mullion)];
-  const litRgb = lit ? hexToRgb(lit) : null;
+  const { base, pane, mullion, floor = mullion } = BUILDINGS_3D_PALETTES[theme].facade;
+  const [baseRgb, paneRgb] = [hexToRgb(base), hexToRgb(pane)];
+  const [mullionRgb, floorRgb] = [hexToRgb(mullion), hexToRgb(floor)];
   const data = new Uint8Array(SIZE * SIZE * 4);
 
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
-      const floor = Math.floor(y / FLOOR);
+      const floorIndex = Math.floor(y / FLOOR);
       const bay = Math.floor(x / BAY);
       const fy = y % FLOOR;
       const fx = x % BAY;
       let rgb: [number, number, number];
 
-      if (fy === FLOOR - 1 || fx === BAY - 1) {
+      if (fx === BAY - 1) {
         rgb = mullionRgb;
+      } else if (fy === FLOOR - 1) {
+        rgb = floorRgb;
       } else {
-        const seed = hash(floor * 31 + bay);
-        if (litRgb && seed < 0.18) {
-          rgb = litRgb;
-        } else {
-          // Vertical sheen inside each pane plus per-pane variation.
-          const t = (fy / (FLOOR - 2)) * 0.5 + seed * 0.5;
-          rgb = mix(paneRgb, baseRgb, t);
-        }
+        // Vertical sheen inside each pane plus per-pane variation.
+        const seed = hash(floorIndex * 31 + bay);
+        const t = (fy / (FLOOR - 2)) * 0.5 + seed * 0.5;
+        rgb = mix(paneRgb, baseRgb, t);
       }
 
       const i = (y * SIZE + x) * 4;

@@ -299,6 +299,11 @@ export interface Buildings3DOptions {
   glassFacades?: boolean;
   /** Add a sky and horizon fog when the camera is tilted (default: true) */
   sky?: boolean;
+  /**
+   * Draw glass towers over map labels so labels behind a tower don't show through it
+   * (default: true). Low-rise buildings always stay under labels.
+   */
+  occludeLabels?: boolean;
 }
 
 /**

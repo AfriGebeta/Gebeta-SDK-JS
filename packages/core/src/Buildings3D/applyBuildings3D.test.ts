@@ -39,6 +39,7 @@ describe('resolveBuildings3DOptions', () => {
       heightScale: 1,
       glassFacades: true,
       sky: true,
+      occludeLabels: true,
     });
   });
 });
@@ -71,6 +72,19 @@ describe('applyBuildings3D', () => {
       ids.indexOf('highway-primary')
     );
     expect(ids.indexOf(BUILDINGS_3D_LAYER_IDS.walls)).toBeLessThan(ids.indexOf('place-town'));
+  });
+
+  it('draws towers over labels by default and under them when occludeLabels is off', () => {
+    const ids = (input: object) => applyBuildings3D(baseStyle(), input).layers!.map(l => l.id);
+    const occluding = ids({});
+    expect(occluding.indexOf(BUILDINGS_3D_LAYER_IDS.glass)).toBeGreaterThan(
+      occluding.indexOf('poi-cafe')
+    );
+    expect(occluding.indexOf(BUILDINGS_3D_LAYER_IDS.walls)).toBeLessThan(
+      occluding.indexOf('place-town')
+    );
+    const plain = ids({ occludeLabels: false });
+    expect(plain.indexOf(BUILDINGS_3D_LAYER_IDS.glass)).toBeLessThan(plain.indexOf('place-town'));
   });
 
   it('does not mutate the input and is idempotent', () => {

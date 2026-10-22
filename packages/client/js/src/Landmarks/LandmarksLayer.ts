@@ -89,7 +89,7 @@ const LIGHTING = {
     sky: { zenith: 0x0b1222, horizon: 0x2c3d60, ground: 0x151d2c },
     reflections: 0.7,
     // Lit interiors behind the curtain wall, like towers at night.
-    glow: { color: 0x9cc2ff, intensity: 0.45 },
+    glow: { color: 0x9cc2ff, intensity: 0.2 },
   },
 } as const;
 

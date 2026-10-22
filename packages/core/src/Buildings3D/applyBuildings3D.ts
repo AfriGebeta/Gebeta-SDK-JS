@@ -61,6 +61,7 @@ export function resolveBuildings3DOptions(
     heightScale: options.heightScale ?? 1,
     glassFacades: options.glassFacades ?? true,
     sky: options.sky ?? true,
+    occludeLabels: options.occludeLabels ?? true,
   };
 }
 
@@ -93,12 +94,20 @@ export function applyBuildings3D(
   layers = layers.map(layer => recolorBasemap(layer, BASEMAP_PALETTES[options.theme]));
   layers = layers.map(layer => adaptFlatBuildings(layer, palette, options.minZoom));
 
-  const extrusions = createExtrusionLayers(options, palette);
+  const [walls, ...towers] = createExtrusionLayers(options, palette);
   // After the last non-label layer: the standard style has a few label layers early in the
   // list, and any road or fill drawn after the extrusions paints over the buildings.
   let insertAt = layers.length;
   while (insertAt > 0 && layers[insertAt - 1].type === 'symbol') insertAt--;
-  layers.splice(insertAt, 0, ...extrusions);
+  if (options.occludeLabels) {
+    // MapLibre draws labels with no depth test, so labels behind a tower show through it.
+    // Towers drawn after the labels cover them; low-rise walls stay below, because most
+    // places sit inside them and would disappear under their own roof.
+    layers.splice(insertAt, 0, walls);
+    layers.push(...towers);
+  } else {
+    layers.splice(insertAt, 0, walls, ...towers);
+  }
 
   const next: StyleSpec = {
     ...style,

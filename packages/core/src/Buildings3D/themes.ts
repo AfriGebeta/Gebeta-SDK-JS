@@ -13,7 +13,11 @@ export interface Buildings3DPalette {
   /** Flat footprint color under the extrusions (reads as ambient occlusion) */
   footprint: string;
   /** Facade texture colors */
-  facade: { base: string; pane: string; mullion: string; lit?: string };
+  /**
+   * Facade texture colors. `mullion` is the vertical line between bays; `floor` (defaults to
+   * `mullion`) the horizontal line between floors.
+   */
+  facade: { base: string; pane: string; mullion: string; floor?: string };
   light: { color: string; intensity: number; position: [number, number, number] };
   sky: Record<string, unknown>;
 }
@@ -41,16 +45,18 @@ export const BUILDINGS_3D_PALETTES: Record<Theme, Buildings3DPalette> = {
     },
   },
   dark: {
+    // Near-black charcoal massing; vertical gradient darkens it toward the street.
     walls: [
-      [0, '#6a5145'],
-      [12, '#735849'],
-      [30, '#7c6050'],
+      [0, '#2a2c35'],
+      [15, '#2e303a'],
+      [40, '#33353f'],
     ],
-    glass: '#304b6c',
-    roof: '#5c463b',
-    footprint: '#151d2c',
-    facade: { base: '#22344d', pane: '#2c4566', mullion: '#41587a', lit: '#f3d58a' },
-    light: { color: '#d8deeb', intensity: 0.3, position: [1.5, 210, 35] },
+    glass: '#2c3445',
+    roof: '#3a3c47',
+    footprint: '#151a25',
+    // Dark glass with thin lit mullions running up the tower, as towers read at night.
+    facade: { base: '#161b26', pane: '#1d2331', mullion: '#c3cee0', floor: '#262d3c' },
+    light: { color: '#c6d0e4', intensity: 0.35, position: [1.5, 210, 35] },
     sky: {
       'sky-color': '#16213a',
       'horizon-color': '#2a3a5c',
