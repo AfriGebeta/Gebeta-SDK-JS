@@ -18,7 +18,7 @@ import {
   type PressEvent,
 } from '@maplibre/maplibre-react-native';
 import type { API } from '@gebeta/api';
-import { resolveAuth, createTileTransform } from '@gebeta/core';
+import { resolveAuth, createTileTransform, applyBuildings3D, type StyleSpec } from '@gebeta/core';
 import { GebetaMapContext } from './context/MapContext';
 import { createPlatform, type PlatformContext } from './adapters/createPlatform';
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
@@ -26,6 +26,7 @@ import { MarkerRenderer } from './adapters/MarkerRenderer';
 import { fetchSignedStyle } from './utils/signStyle';
 
 const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
+const BUILDINGS_3D_PITCH = 60;
 const LOGO_URI = 'https://tiles.gebeta.app/static/glogo.svg';
 const LOGO_LINK = 'https://gebetamaps.com';
 
@@ -36,6 +37,13 @@ export interface GebetaMapProps {
   center?: [number, number];
   zoom?: number;
   styleUrl?: string;
+  /** Initial camera pitch in degrees (default: 0, or 60 with `buildings3D`). */
+  pitch?: number;
+  /**
+   * Render 3D buildings (Addis Ababa). `true` for the light theme, or an options object.
+   * Glass facades render as a flat glass color and sky is skipped on native.
+   */
+  buildings3D?: boolean | API.Map.Types.Buildings3DOptions;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
   onLoad?: () => void;
@@ -56,6 +64,8 @@ export function GebetaMap({
   center = [38.74, 9.02],
   zoom = 12,
   styleUrl,
+  pitch,
+  buildings3D,
   style,
   children,
   onLoad,
@@ -73,15 +83,26 @@ export function GebetaMap({
     [apiKey, authProp?.accessToken, authProp?.refreshToken]
   );
 
+  const buildings3DKey = JSON.stringify(buildings3D ?? false);
+
   useEffect(() => {
     const controller = new AbortController();
     const transform = createTileTransform(auth);
     const resolvedStyleUrl = styleUrl ?? DEFAULT_STYLE_URL;
+    // Native styles can't take runtime images, and native MapLibre has no sky.
+    const transformStyle = buildings3D
+      ? (styleJson: StyleSpec) =>
+          applyBuildings3D(styleJson, {
+            ...(buildings3D === true ? {} : buildings3D),
+            glassFacades: false,
+            sky: false,
+          })
+      : undefined;
 
     setLoadError(null);
     setSignedStyleJson(null);
 
-    fetchSignedStyle(resolvedStyleUrl, transform, controller.signal)
+    fetchSignedStyle(resolvedStyleUrl, transform, controller.signal, transformStyle)
       .then(json => {
         if (controller.signal.aborted) return;
         const platform = createPlatform({
@@ -104,7 +125,7 @@ export function GebetaMap({
       setContextValue(null);
       setSignedStyleJson(null);
     };
-  }, [auth, styleUrl]);
+  }, [auth, styleUrl, buildings3DKey]);
 
   // Attach the live Map/Camera refs to the platform's MapHandle once both exist, so the
   // MapAdapter can drive the camera and read cached region state.
@@ -174,7 +195,11 @@ export function GebetaMap({
                 cameraRef.current = ref;
                 attachRefs();
               }}
-              initialViewState={{ center, zoom }}
+              initialViewState={{
+                center,
+                zoom,
+                pitch: pitch ?? (buildings3D ? BUILDINGS_3D_PITCH : 0),
+              }}
             />
             <MapSpecRenderer store={contextValue.platform.mapHandle.store} />
             <MarkerRenderer store={contextValue.platform.markerStore} />

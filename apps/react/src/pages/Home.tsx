@@ -33,6 +33,13 @@ const examples = [
     import: "import { GebetaMap } from '@gebeta/react'",
     description: 'Draw geofences by clicking on the map. Close the fence to complete a polygon.',
   },
+  {
+    route: '/buildings-3d',
+    title: '3D Buildings',
+    import: "import { GebetaMap } from '@gebeta/react'",
+    description:
+      'Addis Ababa in 3D with real building heights, glass towers, and light/dark themes.',
+  },
 ];
 
 export default function Home() {

@@ -21,7 +21,16 @@ declare module 'maplibre-gl' {
     getZoom(): number;
     easeTo(options: { center: [number, number]; zoom: number; duration?: number }): this;
     resize(): this;
-    setStyle(style: string | object): this;
+    setStyle(
+      style: string | object,
+      options?: { diff?: boolean; transformStyle?: (previous: unknown, next: object) => object }
+    ): this;
+    hasImage(id: string): boolean;
+    addImage(
+      id: string,
+      image: { width: number; height: number; data: Uint8Array },
+      options?: { pixelRatio?: number }
+    ): this;
     remove(): void;
   }
 

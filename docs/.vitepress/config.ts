@@ -96,6 +96,7 @@ export default defineConfig({
             { text: 'Clustering', link: '/guide/clustering' },
             { text: 'Fencing', link: '/guide/fencing' },
             { text: 'Navigation', link: '/guide/navigation' },
+            { text: '3D Buildings', link: '/guide/buildings-3d' },
           ],
         },
         {

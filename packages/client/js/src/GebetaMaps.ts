@@ -4,8 +4,16 @@ import { DirectionsManager } from './Directions/DirectionsManager';
 import { ClusteringManager } from './Clustering/ClusteringManager';
 import { FenceManager } from './Fencing/FenceManager';
 import { NavigationManager } from './Navigation/NavigationManager';
-import { GeocodingManager, ClientIdManager, createTileTransform, resolveAuth } from '@gebeta/core';
-import type { ResolvedAuth } from '@gebeta/core';
+import {
+  GeocodingManager,
+  ClientIdManager,
+  createTileTransform,
+  resolveAuth,
+  applyBuildings3D,
+  createGlassFacadeImage,
+  glassFacadeImageId,
+} from '@gebeta/core';
+import type { ResolvedAuth, StyleSpec } from '@gebeta/core';
 import { API, PlatformError } from '@gebeta/api';
 import { createPlatform, type PlatformContext } from './adapters';
 import { LocalStorageClientIdStorage } from './adapters/LocalStorageClientIdStorage';
@@ -39,6 +47,8 @@ export class GebetaMaps {
   private fenceManager: FenceManager | null = null;
   private navigationManager: NavigationManager | null = null;
   private _geocodingManager: GeocodingManager | null = null;
+  private baseStyle: string | object | null = null;
+  private buildings3D: API.Map.Types.Buildings3DOptions | null = null;
 
   /**
    * Access geocoding functionality (forward and reverse).
@@ -134,6 +144,8 @@ export class GebetaMaps {
    * @param options.navigationControl - Show zoom +/- buttons (default: false)
    * @param options.navigationControlPosition - Corner for navigation controls (default: 'top-right')
    * @param options.styleUrl - Custom map style URL
+   * @param options.buildings3D - Render 3D buildings (`true` or {@link API.Map.Types.Buildings3DOptions}).
+   *   Tilts the camera to 60° unless `pitch` is given.
    * @returns The underlying MapLibre GL `Map` instance
    */
   init(options: API.Map.Types.InitOptions): MapLibreMap {
@@ -144,16 +156,24 @@ export class GebetaMaps {
       container,
       navigationControl = false,
       navigationControlPosition = API.Common.Enums.CornerPosition.TOP_RIGHT,
+      buildings3D,
       ...mapOptions
     } = options;
 
     const resolvedStyle = style || styleUrl || defaultStyleUrl;
     const transformTile = createTileTransform(this.auth, this.clientIdManager?.getId());
+    this.baseStyle = resolvedStyle;
+    this.buildings3D = buildings3D ? (buildings3D === true ? {} : buildings3D) : null;
+    if (this.buildings3D) {
+      mapOptions.pitch ??= API.Map.Constants.BUILDINGS_3D.DEFAULT_PITCH;
+      mapOptions.maxPitch ??= 85;
+    }
 
     this.map = new maplibre.Map({
       ...mapOptions,
       container,
-      style: resolvedStyle,
+      // With 3D buildings the style is set below so it can be transformed on load.
+      style: this.buildings3D ? undefined : resolvedStyle,
       attributionControl: false,
       transformRequest: (url: string, _resourceType: string) => {
         if (url.startsWith('https://tiles.gebeta.app')) {
@@ -162,6 +182,11 @@ export class GebetaMaps {
         return { url };
       },
     });
+
+    this.map.on('styleimagemissing', (...args: unknown[]) => this.addFacadeImage(args[0]));
+    if (this.buildings3D) {
+      this.applyStyle();
+    }
 
     if (!this.platform) {
       this.platform = createPlatform(this.map);
@@ -184,6 +209,45 @@ export class GebetaMaps {
     }
 
     return this.map;
+  }
+
+  /**
+   * Turn 3D buildings on, change their options, or turn them off (`false`).
+   * Reloads the current style with the 3D layers applied; markers and DOM overlays are
+   * kept, but layers you added yourself must be re-added after the next `style.load`.
+   *
+   * @example
+   * ```ts
+   * sdk.setBuildings3D({ theme: 'dark' });
+   * sdk.getMap()?.easeTo({ pitch: 60, zoom: 16 });
+   * ```
+   */
+  setBuildings3D(options: boolean | API.Map.Types.Buildings3DOptions): void {
+    this.requireMap('setBuildings3D');
+    this.buildings3D = options ? (options === true ? {} : options) : null;
+    this.applyStyle();
+  }
+
+  private applyStyle(): void {
+    const options = this.buildings3D;
+    this.map!.setStyle(this.baseStyle ?? API.Map.Constants.DEFAULT_STYLE_URL, {
+      diff: false,
+      transformStyle: options
+        ? (_previous, next) => applyBuildings3D(next as StyleSpec, options)
+        : undefined,
+    });
+  }
+
+  /** Supply the generated glass facade texture the first time a style asks for it. */
+  private addFacadeImage(event: unknown): void {
+    const id = (event as { id?: string } | undefined)?.id;
+    const map = this.map;
+    if (!map || !id) return;
+    for (const theme of ['light', 'dark'] as const) {
+      if (id === glassFacadeImageId(theme) && !map.hasImage(id)) {
+        map.addImage(id, createGlassFacadeImage(theme), { pixelRatio: 2 });
+      }
+    }
   }
 
   /**

@@ -50,6 +50,11 @@ export type GebetaMapProps = API.Auth.Types.AuthOptions &
     navigationControl?: boolean;
     /** Corner for navigation controls (default: 'top-right'). */
     navigationControlPosition?: string;
+    /**
+     * Render 3D buildings (Addis Ababa). `true` for the light theme, or an options object.
+     * Tilts the camera to 60° on mount unless `pitch` is set. Changes apply live.
+     */
+    buildings3D?: boolean | API.Map.Types.Buildings3DOptions;
     /** Called once the map style has loaded, with the GebetaMaps instance. */
     onLoad?: (instance: GebetaMaps) => void;
     /** Called on map errors. */
@@ -94,6 +99,7 @@ function GebetaMapImpl(
     navigationControlPosition = 'top-right',
     center,
     zoom,
+    buildings3D,
     ...rest
   }: GebetaMapProps,
   ref: Ref<GebetaMapRef>
@@ -136,6 +142,7 @@ function GebetaMapImpl(
       ...(mapStyle && typeof mapStyle === 'object' ? { style: mapStyle } : {}),
       navigationControl,
       navigationControlPosition,
+      buildings3D,
       ...rest,
     });
 
@@ -165,6 +172,15 @@ function GebetaMapImpl(
       setGebetaMaps(null);
     };
   }, [authKey]);
+
+  // The mount effect reads the initial value; later changes restyle the live map.
+  const buildings3DKey = JSON.stringify(buildings3D ?? false);
+  const appliedBuildings3DKey = useRef(buildings3DKey);
+  useEffect(() => {
+    if (!gebetaMaps || appliedBuildings3DKey.current === buildings3DKey) return;
+    appliedBuildings3DKey.current = buildings3DKey;
+    gebetaMaps.setBuildings3D(buildings3D ?? false);
+  }, [gebetaMaps, buildings3DKey]);
 
   return (
     <GebetaMapContext.Provider value={gebetaMaps}>

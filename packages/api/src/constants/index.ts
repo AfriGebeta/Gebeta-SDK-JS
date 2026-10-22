@@ -33,6 +33,26 @@ export const MAP_STYLES: Record<MapStyle, { url: string; imageUrl: string; label
 export const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
 
 /**
+ * 3D buildings tileset. Heights come from GlobalBuildingAtlas (TUM, CC BY 4.0),
+ * cut to Addis Ababa by `scripts/buildings3d`.
+ */
+export const BUILDINGS_3D = {
+  /** Vector tile URL template (signed like every other tiles.gebeta.app request) */
+  TILES_URL: 'https://tiles.gebeta.app/tiles/buildings3d/{z}/{x}/{y}.pbf',
+  /** Layer name inside the vector tiles */
+  SOURCE_LAYER: 'buildings',
+  /** Tileset coverage `[west, south, east, north]` — Addis Ababa */
+  BOUNDS: [38.63, 8.82, 38.95, 9.12] as [number, number, number, number],
+  /** Zoom range baked into the tiles; MapLibre overzooms past MAX_ZOOM */
+  MIN_ZOOM: 13,
+  MAX_ZOOM: 16,
+  /** Camera pitch applied when 3D buildings are enabled and no pitch is given */
+  DEFAULT_PITCH: 60,
+  ATTRIBUTION:
+    '<a href="https://github.com/zhu-xlab/GlobalBuildingAtlas" target="_blank">GlobalBuildingAtlas</a>',
+} as const;
+
+/**
  * Auth type discriminator — resolved once at construction, used everywhere downstream.
  */
 export const AuthTypes = {

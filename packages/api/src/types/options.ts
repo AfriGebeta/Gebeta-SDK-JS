@@ -49,6 +49,12 @@ export interface GebetaMapsInitOptions {
   satelliteToggle?: boolean;
   /** Custom style URLs and images for style selector */
   satelliteToggleOptions?: SatelliteToggleOptions;
+  /**
+   * Render 3D buildings with real heights (Addis Ababa coverage).
+   * `true` uses the light theme; pass an object to customize.
+   * Also tilts the camera to `pitch: 60` unless `pitch` is set.
+   */
+  buildings3D?: boolean | Buildings3DOptions;
   /** Additional map options (platform-specific) */
   [key: string]: any;
 }
@@ -272,6 +278,27 @@ export interface HttpTrackingManagerOptions {
   locationProvider?: ILocationProvider;
   /** Stable client identifier sent as X-Device-ID header */
   clientId?: string;
+}
+
+/** Color theme for 3D buildings. `dark` also recolors the base map. */
+export type Buildings3DTheme = 'light' | 'dark';
+
+/**
+ * Options for 3D buildings.
+ */
+export interface Buildings3DOptions {
+  /** Color theme (default: 'light') */
+  theme?: Buildings3DTheme;
+  /** Vector tile URL template for the 3D buildings tileset (default: Gebeta-hosted Addis Ababa tiles) */
+  tilesUrl?: string;
+  /** Zoom at which buildings start rising out of the ground (default: 14) */
+  minZoom?: number;
+  /** Height multiplier applied to every building (default: 1) */
+  heightScale?: number;
+  /** Render tall buildings (≥ 40 m) with glass curtain-wall facades (default: true) */
+  glassFacades?: boolean;
+  /** Add a sky and horizon fog when the camera is tilted (default: true) */
+  sky?: boolean;
 }
 
 /**

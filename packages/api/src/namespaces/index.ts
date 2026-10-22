@@ -38,6 +38,8 @@ export namespace API {
       export type ConstructorOptions = MapModule.Map.Types.ConstructorOptions;
       export type InitOptions = MapModule.Map.Types.InitOptions;
       export type SatelliteToggleOptions = MapModule.Map.Types.SatelliteToggleOptions;
+      export type Buildings3DOptions = MapModule.Map.Types.Buildings3DOptions;
+      export type Buildings3DTheme = MapModule.Map.Types.Buildings3DTheme;
     }
     export const Enums = MapModule.Map.Enums;
     export const Constants = MapModule.Map.Constants;

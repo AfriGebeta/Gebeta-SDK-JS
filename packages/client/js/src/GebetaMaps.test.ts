@@ -1,5 +1,6 @@
 import { GebetaMaps } from './GebetaMaps';
 import { ValidationError } from '@gebeta/api';
+import { Map as MapLibreMap } from 'maplibre-gl';
 
 const VALID_AUTH = {
   accessToken: 'access-token-abc',
@@ -126,6 +127,47 @@ describe('GebetaMaps', () => {
 
       // THEN no Authorization header is injected
       expect(result?.headers).toBeUndefined();
+    });
+  });
+
+  describe('init() — buildings3D', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type MockMap = { options: any; setStyle: jest.Mock };
+
+    function initWith(options: Record<string, unknown>): MockMap {
+      const setStyle = jest.spyOn(MapLibreMap.prototype, 'setStyle');
+      const gebeta = new GebetaMaps({ auth: VALID_AUTH });
+      gebeta.init({ container: document.createElement('div'), ...options });
+      const map = gebeta.getMap() as unknown as MockMap;
+      map.setStyle = setStyle as unknown as jest.Mock;
+      return map;
+    }
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('should load the style through a 3D transform and tilt the camera', () => {
+      // GIVEN buildings3D enabled with no pitch
+      // WHEN init() is called
+      const map = initWith({ buildings3D: true });
+
+      // THEN the constructor gets no style, the style is set with transformStyle, pitch is 60
+      expect(map.options.style).toBeUndefined();
+      expect(map.options.pitch).toBe(60);
+      const [style, swap] = map.setStyle.mock.calls[0];
+      expect(style).toBe('https://tiles.gebeta.app/styles/standard/style.json');
+      const next = swap.transformStyle(undefined, { version: 8, sources: {}, layers: [] });
+      expect(next.sources['gebeta-buildings-3d']).toBeDefined();
+    });
+
+    test('should keep an explicit pitch', () => {
+      const map = initWith({ buildings3D: { theme: 'dark' }, pitch: 45 });
+      expect(map.options.pitch).toBe(45);
+    });
+
+    test('should pass the style straight to MapLibre when disabled', () => {
+      const map = initWith({});
+      expect(map.options.style).toBe('https://tiles.gebeta.app/styles/standard/style.json');
+      expect(map.setStyle).not.toHaveBeenCalled();
     });
   });
 });

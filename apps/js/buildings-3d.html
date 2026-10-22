@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gebeta Maps SDK - 3D Buildings</title>
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; }
+    #map { width: 100%; height: 100%; }
+    .control-panel {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(255, 255, 255, 0.94);
+      padding: 14px;
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+      z-index: 1000;
+      width: 240px;
+    }
+    .dark .control-panel { background: rgba(27, 36, 54, 0.94); color: #dfe6f3; }
+    .control-panel h3 { margin: 0 0 10px; font-size: 16px; }
+    .control-panel h4 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .control-panel button {
+      flex: 1 1 auto;
+      padding: 7px 10px;
+      border: 1px solid #d0d5dd;
+      border-radius: 6px;
+      background: #f8f9fa;
+      color: #222;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .control-panel button.active { background: #007cbf; border-color: #007cbf; color: white; }
+    .dark .control-panel button { background: #26324a; border-color: #3a4866; color: #dfe6f3; }
+    .dark .control-panel button.active { background: #3d7fd6; border-color: #3d7fd6; }
+    .control-panel label { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 4px 0; }
+    .control-panel input[type=range] { flex: 1; }
+    .note { font-size: 11px; opacity: 0.65; margin-top: 10px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="control-panel">
+    <h3>3D Buildings · Addis Ababa</h3>
+
+    <h4>Theme</h4>
+    <div class="row">
+      <button type="button" id="theme-light" class="active" onclick="setTheme('light')">Light</button>
+      <button type="button" id="theme-dark" onclick="setTheme('dark')">Dark</button>
+    </div>
+
+    <h4>Fly to</h4>
+    <div class="row" id="places"></div>
+
+    <h4>Camera</h4>
+    <label>Pitch <input type="range" id="pitch" min="0" max="85" value="62" oninput="map.setPitch(+this.value)" /></label>
+    <label><input type="checkbox" id="orbit" onchange="toggleOrbit(this.checked)" /> Orbit</label>
+
+    <div class="note">
+      Building heights: GlobalBuildingAtlas (TUM, CC BY 4.0).
+      Add <code>?tiles=http://localhost:8091/{z}/{x}/{y}.pbf</code> to the URL to use locally built tiles.
+    </div>
+  </div>
+
+  <script src="https://tiles.gebeta.app/static/current/gebeta-maps.umd.js"></script>
+  <script src="config.js"></script>
+  <script>
+    var PLACES = {
+      'CBE Tower': { center: [38.7548, 9.0150], zoom: 16.6, bearing: -20 },
+      'Meskel Sq.': { center: [38.7614, 9.0112], zoom: 16.4, bearing: -30 },
+      'Bole': { center: [38.7880, 8.9965], zoom: 16.2, bearing: 40 },
+      'Kazanchis': { center: [38.7660, 9.0185], zoom: 16.3, bearing: -60 },
+      'Piassa': { center: [38.7520, 9.0345], zoom: 16.4, bearing: 20 },
+      'Merkato': { center: [38.7355, 9.0320], zoom: 16, bearing: -15 },
+    };
+
+    var params = new URLSearchParams(location.search);
+    var tilesUrl = params.get('tiles') || undefined;
+    var theme = 'light';
+    var gebetaMap;
+    var map;
+    var orbitFrame = null;
+
+    function buildingsOptions() {
+      return { theme: theme, tilesUrl: tilesUrl };
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      var config = loadConfig();
+      var auth = (config.GEBETA_ACCESS_TOKEN && config.GEBETA_REFRESH_TOKEN)
+        ? { accessToken: config.GEBETA_ACCESS_TOKEN, refreshToken: config.GEBETA_REFRESH_TOKEN }
+        : null;
+      gebetaMap = new GebetaMaps(auth ? { auth: auth } : { apiKey: config.GEBETA_API_KEY });
+      var start = PLACES['Meskel Sq.'];
+      map = gebetaMap.init({
+        container: 'map',
+        center: start.center,
+        zoom: start.zoom,
+        bearing: start.bearing,
+        pitch: 62,
+        navigationControl: true,
+        buildings3D: buildingsOptions(),
+      });
+      map.on('pitch', function() { document.getElementById('pitch').value = Math.round(map.getPitch()); });
+      window.dispatchEvent(new CustomEvent('gebeta:map', { detail: map }));
+
+      var places = document.getElementById('places');
+      Object.keys(PLACES).forEach(function(name) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = name;
+        button.onclick = function() {
+          toggleOrbit(false);
+          var p = PLACES[name];
+          map.flyTo({ center: p.center, zoom: p.zoom, bearing: p.bearing, pitch: 62, duration: 3500, essential: true });
+        };
+        places.appendChild(button);
+      });
+    });
+
+    function setTheme(next) {
+      theme = next;
+      document.body.classList.toggle('dark', next === 'dark');
+      document.getElementById('theme-light').classList.toggle('active', next === 'light');
+      document.getElementById('theme-dark').classList.toggle('active', next === 'dark');
+      gebetaMap.setBuildings3D(buildingsOptions());
+    }
+
+    function toggleOrbit(on) {
+      document.getElementById('orbit').checked = on;
+      if (orbitFrame) cancelAnimationFrame(orbitFrame);
+      orbitFrame = null;
+      if (!on) return;
+      (function step() {
+        map.setBearing(map.getBearing() + 0.08);
+        orbitFrame = requestAnimationFrame(step);
+      })();
+    }
+  </script>
+  <!-- Landmark models (optional @gebeta/js/landmarks entry; needs three.js) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import { LandmarksLayer } from '../../packages/client/js/dist/landmarks.js';
+
+    var LANDMARKS = [
+      {
+        // Placeholder until the designer's model is ready: same footprint, height and heading.
+        id: 'cbe-hq',
+        url: '../../packages/assets/models/landmarks/cbe-hq-placeholder.glb',
+        lngLat: [38.754265, 9.016549],
+        bearing: 17.7,
+      },
+    ];
+
+    function start(map) {
+      window.landmarks = new LandmarksLayer(map, { landmarks: LANDMARKS });
+    }
+    if (window.map) start(window.map);
+    else window.addEventListener('gebeta:map', function(e) { start(e.detail); }, { once: true });
+  </script>
+</body>
+</html>

@@ -11,12 +11,14 @@ export default defineConfig({
         clustering: resolve(__dirname, 'src/entries/clustering.ts'),
         navigation: resolve(__dirname, 'src/entries/navigation.ts'),
         fencing: resolve(__dirname, 'src/entries/fencing.ts'),
+        landmarks: resolve(__dirname, 'src/entries/landmarks.ts'),
         umd: resolve(__dirname, 'src/umd.ts'),
       },
       formats: ['es'],
     },
     rollupOptions: {
-      external: ['maplibre-gl'],
+      // three is an optional peer used only by the landmarks entry.
+      external: ['maplibre-gl', /^three($|\/)/],
       output: {
         // Keep each entry as its own file (no inlining)
         preserveModules: false,
