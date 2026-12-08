@@ -17,15 +17,17 @@ import {
   type ViewStateChangeEvent,
   type PressEvent,
 } from '@maplibre/maplibre-react-native';
-import type { API } from '@gebeta/api';
+import { API } from '@gebeta/api';
 import { resolveAuth, createTileTransform, applyBuildings3D, type StyleSpec } from '@gebeta/core';
 import { GebetaMapContext } from './context/MapContext';
 import { createPlatform, type PlatformContext } from './adapters/createPlatform';
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
 import { MarkerRenderer } from './adapters/MarkerRenderer';
+import { VehicleOverlay } from './Navigation/Vehicle';
 import { fetchSignedStyle } from './utils/signStyle';
 
 const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
+const STYLE_3D_URL = API.Map.Constants.BUILDINGS_3D.STYLE_URL;
 const BUILDINGS_3D_PITCH = 60;
 const LOGO_URI = 'https://tiles.gebeta.app/static/glogo.svg';
 const LOGO_LINK = 'https://gebetamaps.com';
@@ -40,7 +42,7 @@ export interface GebetaMapProps {
   /** Initial camera pitch in degrees (default: 0, or 60 with `buildings3D`). */
   pitch?: number;
   /**
-   * Render 3D buildings (Addis Ababa). `true` for the light theme, or an options object.
+   * Render 3D buildings (Addis Ababa). `true` for the `modern` theme, or an options object.
    * Glass facades render as a flat glass color and sky is skipped on native.
    */
   buildings3D?: boolean | API.Map.Types.Buildings3DOptions;
@@ -77,6 +79,7 @@ export function GebetaMap({
 
   const mapRef = useRef<MapRef | null>(null);
   const cameraRef = useRef<CameraRef | null>(null);
+  const mapHeight = useRef(0);
 
   const auth = useMemo(
     () => resolveAuth({ apiKey, auth: authProp }),
@@ -88,7 +91,7 @@ export function GebetaMap({
   useEffect(() => {
     const controller = new AbortController();
     const transform = createTileTransform(auth);
-    const resolvedStyleUrl = styleUrl ?? DEFAULT_STYLE_URL;
+    const resolvedStyleUrl = styleUrl ?? (buildings3D ? STYLE_3D_URL : DEFAULT_STYLE_URL);
     // Native styles can't take runtime images, and native MapLibre has no sky.
     const transformStyle = buildings3D
       ? (styleJson: StyleSpec) =>
@@ -109,6 +112,9 @@ export function GebetaMap({
           center: { lng: center[0], lat: center[1] },
           zoom,
         });
+        platform.mapHandle.styleLayers = ((JSON.parse(json) as StyleSpec).layers ?? []).map(
+          ({ id, type }) => ({ id, type })
+        );
         setContextValue({ platform });
         setSignedStyleJson(json);
         onLoad?.();
@@ -132,6 +138,7 @@ export function GebetaMap({
   const attachRefs = useCallback(() => {
     const handle = contextValue?.platform.mapHandle;
     if (!handle) return;
+    handle.height = mapHeight.current;
     handle.mapRef = mapRef.current;
     handle.cameraRef = cameraRef.current;
   }, [contextValue]);
@@ -167,7 +174,13 @@ export function GebetaMap({
 
   return (
     <GebetaMapContext.Provider value={contextValue}>
-      <View style={[styles.container, style]}>
+      <View
+        style={[styles.container, style]}
+        onLayout={event => {
+          mapHeight.current = event.nativeEvent.layout.height;
+          if (contextValue) contextValue.platform.mapHandle.height = mapHeight.current;
+        }}
+      >
         {signedStyleJson && contextValue ? (
           <MapLibreMap
             ref={ref => {
@@ -180,6 +193,10 @@ export function GebetaMap({
             attribution={false}
             compass
             onDidFinishLoadingStyle={handleStyleLoaded}
+            onRegionWillChange={event => {
+              if (event.nativeEvent.userInteraction)
+                contextValue.platform.mapHandle.emit('usermove');
+            }}
             onRegionDidChange={handleRegionDidChange}
             onPress={event => {
               const pressed = event.nativeEvent as PressEvent;
@@ -218,6 +235,7 @@ export function GebetaMap({
             )}
           </View>
         )}
+        {contextValue && <VehicleOverlay handle={contextValue.platform.mapHandle} />}
         <View pointerEvents="box-none" style={styles.overlay}>
           {/*
             `box-none` on the wrapper too so it never captures map taps itself — only the

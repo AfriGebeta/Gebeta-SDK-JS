@@ -1,6 +1,8 @@
 import { NavigationManager as CoreNavigationManager } from '@gebeta/core';
 import type { ResolvedAuth } from '@gebeta/core';
 import type { API } from '@gebeta/api';
+import { MapAdapter } from '../adapters/MapAdapter';
+import { NavigationView } from './NavigationView';
 
 type IMapAdapter = API.Platform.Types.IMapAdapter;
 type IMarkerFactory = API.Platform.Types.IMarkerFactory;
@@ -25,6 +27,8 @@ export interface NavigationEventMap {
   offroute: (event: API.Navigation.Events.OffRouteEvent) => void;
   arrive: (event: API.Navigation.Events.ArriveEvent) => void;
   error: (error: Error) => void;
+  /** The camera stopped following because the user moved the map, or follows again. */
+  followchange: (following: boolean) => void;
 }
 
 const LOCATION_MARKER_ICON = 'https://cdn-icons-png.flaticon.com/512/149/149060.png';
@@ -32,13 +36,14 @@ const LOCATION_MARKER_ICON = 'https://cdn-icons-png.flaticon.com/512/149/149060.
 /**
  * React Native turn-by-turn navigation manager. Wraps the platform-agnostic core
  * `NavigationManager` (off-route detection, rerouting, progress/step/arrive events) and adds map
- * rendering: a live location marker and a driver-POV camera that follows the device (`easeTo`
- * with zoom/pitch/bearing). Ported from the web `@gebeta/js` NavigationManager.
+ * rendering: the route on the road, the vehicle, and a tilted 3D camera that glides along. Change
+ * the look with `view`, or pass `view: false` for a plain marker.
  *
  * Feed it the RN `ILocationProvider` (device GPS) via `start()`.
  */
 export class NavigationManager {
   private readonly core: CoreNavigationManager;
+  private view: NavigationView | null = null;
   private locationMarker: IMarker | null = null;
   private isFollowingLocation = false;
   private lastKnownLocation: LocationData | null = null;
@@ -63,16 +68,57 @@ export class NavigationManager {
     startOptions: NavigationStartOptions,
     locationProvider: ILocationProvider
   ): void {
-    this.createLocationMarker(route);
-    this.isFollowingLocation = true;
+    this.removeView();
+    const hasRoute = (route?.geometry?.coordinates?.length ?? 0) > 1;
+    if (startOptions.view !== false && this.mapAdapter instanceof MapAdapter && hasRoute) {
+      this.view = new NavigationView(this.mapAdapter, route, startOptions.view ?? {}, following => {
+        this.syncMarker(route);
+        this.core.emit('followchange', following);
+      });
+    } else {
+      this.createLocationMarker(route);
+      this.isFollowingLocation = true;
+    }
     this.core.start(route, startOptions, this.wrapLocationProvider(locationProvider));
   }
 
   stop(): void {
     this.core.stop();
+    this.removeView();
+  }
+
+  /** Follow the vehicle again after the user moved the map. */
+  recenter(): void {
+    this.view?.setFollowing(true);
+  }
+
+  /** Show the rest of the route from above. `recenter()` goes back to the vehicle. */
+  showOverview(): void {
+    this.view?.showOverview();
+  }
+
+  /** Is the camera following the vehicle? */
+  isFollowing(): boolean {
+    return this.view?.isFollowing ?? this.isFollowingLocation;
+  }
+
+  private removeView(): void {
+    this.view?.destroy();
+    this.view = null;
     this.removeLocationMarker();
     this.isFollowingLocation = false;
     this.lastKnownLocation = null;
+  }
+
+  /** With the 3D view a marker is only needed while the user looks elsewhere. */
+  private syncMarker(route: RouteData): void {
+    if (!this.view) return;
+    if (this.view.isFollowing) this.removeLocationMarker();
+    else {
+      this.createLocationMarker(route);
+      const [lng, lat] = this.view.position;
+      this.locationMarker?.setLngLat({ lng, lat });
+    }
   }
 
   getCurrentRoute(): RouteData | null {
@@ -104,8 +150,14 @@ export class NavigationManager {
       start: (onLocation: (location: LocationData) => void) => {
         locationProvider.start((location: LocationData) => {
           this.lastKnownLocation = location;
-          this.updateLocationMarker(location);
-          this.updateCamera();
+          if (this.view) {
+            this.view.update(location);
+            const [lng, lat] = this.view.position;
+            this.locationMarker?.setLngLat({ lng, lat });
+          } else {
+            this.updateLocationMarker(location);
+            this.updateCamera();
+          }
           onLocation(location);
         });
       },
@@ -118,6 +170,9 @@ export class NavigationManager {
       this.updateCamera(event);
     });
     this.core.on('stepchange', () => this.updateCamera());
+    // A reroute starts again with the new route; arriving stops without a call to stop().
+    this.core.on('start', ({ route }) => this.view?.setRoute(route));
+    this.core.on('stop', () => this.removeView());
   }
 
   private createLocationMarker(route: RouteData): void {
@@ -134,8 +189,7 @@ export class NavigationManager {
     }
 
     this.locationMarker = this.markerFactory.createMarker({
-      imageUrl: LOCATION_MARKER_ICON,
-      size: [28, 28],
+      ...(this.view ? { size: [26, 26] } : { imageUrl: LOCATION_MARKER_ICON, size: [28, 28] }),
       anchor: 'center',
     });
     this.locationMarker?.setLngLat(initial).addTo(this.mapAdapter);

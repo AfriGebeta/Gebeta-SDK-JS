@@ -1,4 +1,19 @@
 declare module 'maplibre-gl' {
+  export interface Padding {
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+  }
+
+  export interface CameraOptions {
+    center?: [number, number];
+    zoom?: number;
+    pitch?: number;
+    bearing?: number;
+    padding?: Padding;
+  }
+
   export class Map {
     constructor(options?: unknown);
     isStyleLoaded(): boolean;
@@ -7,19 +22,35 @@ declare module 'maplibre-gl' {
     off(event: string, fn: (...args: unknown[]) => void): this;
     getContainer(): HTMLElement;
     getSource(id: string): GeoJSONSource | undefined;
+    isSourceLoaded(id: string): boolean;
     getLayer(id: string): unknown;
     getStyle(): { layers: { id: string; type: string }[] } | null;
     addSource(id: string, spec: unknown): this;
     addLayer(spec: unknown, beforeId?: string): this;
     removeLayer(id: string): this;
+    moveLayer(id: string, beforeId?: string): this;
     removeSource(id: string): this;
     addControl(control: unknown, position?: string): this;
     setPaintProperty(layer: string, name: string, value: unknown): this;
+    getPaintProperty(layer: string, name: string): unknown;
     setLayoutProperty(layer: string, name: string, value: unknown): this;
-    fitBounds(bounds: LngLatBounds, options?: { padding?: number; duration?: number }): this;
+    fitBounds(
+      bounds: LngLatBounds,
+      options?: { padding?: number | Padding; duration?: number; pitch?: number; bearing?: number }
+    ): this;
     getBounds(): LngLatBounds;
     getZoom(): number;
-    easeTo(options: { center: [number, number]; zoom: number; duration?: number }): this;
+    easeTo(options: CameraOptions & { duration?: number }): this;
+    getPadding(): Padding;
+    setPadding(padding: Padding): this;
+    getPixelRatio(): number;
+    setPixelRatio(pixelRatio: number): this;
+    getPitch(): number;
+    getBearing(): number;
+    getCenter(): LngLat;
+    getCanvasContainer(): HTMLElement;
+    getLayoutProperty(layer: string, name: string): unknown;
+    jumpTo(options: CameraOptions): this;
     resize(): this;
     setStyle(
       style: string | object,
@@ -43,7 +74,11 @@ declare module 'maplibre-gl' {
       draggable?: boolean;
       rotation?: number;
       className?: string;
+      pitchAlignment?: 'map' | 'viewport' | 'auto';
+      rotationAlignment?: 'map' | 'viewport' | 'auto';
     });
+    setRotation(degrees: number): this;
+    setOffset(offset: [number, number]): this;
     setLngLat(lngLat: [number, number] | { lng: number; lat: number }): this;
     getLngLat(): LngLat;
     getElement(): HTMLElement;
@@ -73,6 +108,7 @@ declare module 'maplibre-gl' {
   export class LngLatBounds {
     constructor();
     extend(point: [number, number]): this;
+    isEmpty(): boolean;
     getWest(): number;
     getSouth(): number;
     getEast(): number;
@@ -113,17 +149,27 @@ declare module 'maplibre-gl' {
     constructor(options?: unknown);
   }
 
+  export function getWorkerCount(): number;
+  export function setWorkerCount(count: number): void;
   export function addProtocol(name: string, handler: unknown): void;
   export function removeProtocol(name: string): void;
 
   export interface GeoJSONSource {
     type: 'geojson';
-    setData(data: GeoJSON.Feature<GeoJSON.Geometry>): void;
+    setData(data: GeoJSON.Feature<GeoJSON.Geometry> | GeoJSON.FeatureCollection): void;
   }
 
   export interface MapMouseEvent {
     lngLat: { lng: number; lat: number };
   }
 
-  export default { Map, Marker, LngLatBounds, NavigationControl, Popup };
+  export default {
+    Map,
+    Marker,
+    LngLatBounds,
+    NavigationControl,
+    Popup,
+    getWorkerCount,
+    setWorkerCount,
+  };
 }
