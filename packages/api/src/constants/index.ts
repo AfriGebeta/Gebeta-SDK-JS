@@ -40,7 +40,7 @@ export const BUILDINGS_3D = {
   /** The 3D map style: buildings, lawns and trees included. Used when no other style is set. */
   STYLE_URL: 'https://tiles.gebeta.app/styles/standard/3d.json',
   /** Landmark models and where they stand (see `LandmarksLayer.load`) */
-  MODELS_URL: 'https://tiles.gebeta.app/models/models.json',
+  MODELS_URL: 'https://tiles.gebeta.app/static/models/models.json',
   /** Vector tile URL template (signed like every other tiles.gebeta.app request) */
   TILES_URL: 'https://tiles.gebeta.app/tiles/l6/{z}/{x}/{y}.pbf',
   /** Layer name inside the vector tiles */

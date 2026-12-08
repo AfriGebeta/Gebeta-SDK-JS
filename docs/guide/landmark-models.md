@@ -3,13 +3,21 @@
 Hand-made 3D models that replace the generic extruded building for notable towers, the way
 Mapbox renders landmarks. Rendered by `LandmarksLayer` from `@gebeta/js/landmarks`.
 
-`cbe-hq-placeholder.glb` is a generated stand-in for the Commercial Bank of Ethiopia
-headquarters (`scripts/buildings3d/make_placeholder_landmark.mjs`). Replace it with the
-designer's model when it is ready.
+Gebeta's own models are not in this repository. They are on the tile server, in the `models` folder
+of the static files: `https://tiles.gebeta.app/static/models/`.
+
+## Adding a landmark to Gebeta's map
+
+No release is needed:
+
+1. Copy the `.glb` into that folder. Browsers keep it for years, so a changed model needs a new file
+   name, such as `stadium-v2.glb`.
+2. Add it to `models.json` there, with an `id`, `name`, `url` (the file name) and `lngLat`, and the ids
+   of the `buildings` it replaces. The map reads the list again on every visit.
 
 ## Model spec (for designers)
 
-- **Format:** glTF 2.0 binary, `.glb`. Draco/meshopt compression is not supported yet.
+- **Format:** glTF 2.0 binary, `.glb`. Meshopt compression is supported, Draco is not.
 - **Units:** meters, real-world size. The CBE HQ is ~209 m to the top of the mast.
 - **Axes:** +Y up. Origin at the center of the ground floor footprint.
 - **Orientation:** model it facing any way; the map rotates it with `bearing` (degrees
@@ -30,7 +38,7 @@ new LandmarksLayer(map, {
   landmarks: [
     {
       id: 'cbe-hq',
-      url: 'https://assets.gebeta.app/models/landmarks/cbe-hq.glb',
+      url: '/models/cbe-hq.glb',
       lngLat: [38.754265, 9.016549], // footprint center
       bearing: 17.7,
     },

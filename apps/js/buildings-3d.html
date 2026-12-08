@@ -179,10 +179,11 @@
   <script type="module">
     import { LandmarksLayer } from '../../packages/client/js/dist/landmarks.js';
 
-    var server = new URLSearchParams(location.search).get('server') || 'https://tiles.gebeta.app';
+    var server = new URLSearchParams(location.search).get('server');
+    var modelsUrl = (server || 'https://tiles.gebeta.app/static') + '/models/models.json';
 
     function start(map) {
-      window.landmarks = new LandmarksLayer(map, { modelsUrl: server + '/models/models.json' });
+      window.landmarks = new LandmarksLayer(map, { modelsUrl: modelsUrl });
     }
     if (window.map) start(window.map);
     else window.addEventListener('gebeta:map', function(e) { start(e.detail); }, { once: true });

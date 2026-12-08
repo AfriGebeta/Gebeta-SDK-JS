@@ -156,7 +156,7 @@ import { LandmarksLayer } from '@gebeta/js/landmarks';
 const map = sdk.init({ container: 'map', buildings3D: true });
 
 // Gebeta's landmarks: CBE HQ, National Palace, Addis Ababa Stadium, Museum of Art and Science
-new LandmarksLayer(map, { modelsUrl: 'https://tiles.gebeta.app/models/models.json' });
+new LandmarksLayer(map, { modelsUrl: 'https://tiles.gebeta.app/static/models/models.json' });
 
 // or your own
 const landmarks = new LandmarksLayer(map, {
@@ -177,7 +177,7 @@ landmarks.remove('head-office'); // restores the extruded building
 Models are glTF binary (`.glb`) in meters with +Y up and the origin at the ground-floor
 center. The 3D building under each model is left out automatically, models and buildings
 occlude each other correctly, and landmarks survive `setBuildings3D()` theme switches.
-See `packages/assets/models/landmarks/README.md` for the full model spec.
+See [Landmark models](./landmark-models.md) for the full model spec.
 
 In React, import it from `@gebeta/react/landmarks`.
 

@@ -62,7 +62,9 @@ export default function Navigation3D({ auth }: { auth: Auth }) {
       mapStyle={server ? `${server}/styles/standard/3d.json` : undefined}
       buildings3D={{ theme }}
       onLoad={gm => {
-        const modelsUrl = `${server ?? 'https://tiles.gebeta.app'}/models/models.json`;
+        const modelsUrl = server
+          ? `${server}/models/models.json`
+          : 'https://tiles.gebeta.app/static/models/models.json';
         new LandmarksLayer(gm.getMap(), { modelsUrl });
         if (import.meta.env.DEV) Object.assign(window, { sdk: gm, map: gm.getMap() });
       }}

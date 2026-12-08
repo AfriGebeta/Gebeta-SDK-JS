@@ -50,7 +50,9 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
         pitch={62}
         navigationControl
         onLoad={gm => {
-          const modelsUrl = `${server ?? 'https://tiles.gebeta.app'}/models/models.json`;
+          const modelsUrl = server
+            ? `${server}/models/models.json`
+            : 'https://tiles.gebeta.app/static/models/models.json';
           new LandmarksLayer(gm.getMap(), { modelsUrl });
           if (import.meta.env.DEV) Object.assign(window, { sdk: gm, map: gm.getMap() });
         }}

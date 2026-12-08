@@ -232,7 +232,8 @@ export class LandmarksLayer {
   /** Add the landmarks of a JSON list. Their models are downloaded when the camera comes near. */
   async load(modelsUrl: string): Promise<void> {
     const base = new URL(modelsUrl, window.location.href);
-    const response = await fetch(base.href);
+    // Ask every time whether the list changed: the server lets browsers keep files for years.
+    const response = await fetch(base.href, { cache: 'no-cache' });
     if (!response.ok) throw new Error(`${base.href} returned ${response.status}`);
     const list: Landmark[] = await response.json();
     if (this.destroyed) return;
