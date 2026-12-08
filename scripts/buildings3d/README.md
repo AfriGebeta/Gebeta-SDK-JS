@@ -51,19 +51,18 @@ GEBETA_API_KEY=... python3 scripts/buildings3d/build_tiles.py --out build/buildi
 
 ## Deploy
 
-Upload `tiles/` so it serves at `https://tiles.gebeta.app/tiles/buildings3d/{z}/{x}/{y}.pbf`
-(the SDK default, signed like the other Gebeta tiles). Files are uncompressed; serve them with
-`Content-Type: application/x-protobuf` and enable gzip or brotli on the server (tiles compress
-to ~55%), plus a long `Cache-Control` max-age since a build never changes in place.
+The tiles are layer `l6` of the tile server (GebetaTiles), which wants them gzipped:
+
+```bash
+python3 GebetaTiles/tools/map-3d/pack_tiles.py build/buildings3d/tiles -o DATA/output-buildings-3d
+```
+
+Trees (`l7`), the 3D style and the landmark models are built there too; see
+`tools/map-3d/README.md` in GebetaTiles for those and for the deploy steps.
 
 ## Try it locally before deploying
 
-```bash
-npx http-server build/buildings3d/tiles -p 8091 --cors
-```
-
-Then open `apps/js/buildings-3d.html?tiles=http://localhost:8091/{z}/{x}/{y}.pbf`, or pass
-`buildings3D: { tilesUrl: 'http://localhost:8091/{z}/{x}/{y}.pbf' }` to `init()`.
+Start `tools/map-3d/preview.py` in GebetaTiles, then run `yarn demo:3d` here.
 
 ## Extending coverage
 

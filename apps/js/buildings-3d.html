@@ -47,7 +47,8 @@
 
     <h4>Theme</h4>
     <div class="row">
-      <button type="button" id="theme-light" class="active" onclick="setTheme('light')">Light</button>
+      <button type="button" id="theme-modern" class="active" onclick="setTheme('modern')">Modern</button>
+      <button type="button" id="theme-light" onclick="setTheme('light')">Light</button>
       <button type="button" id="theme-dark" onclick="setTheme('dark')">Dark</button>
     </div>
 
@@ -64,7 +65,7 @@
 
     <div class="note">
       Building heights: GlobalBuildingAtlas (TUM, CC BY 4.0).
-      Add <code>?tiles=http://localhost:8091/{z}/{x}/{y}.pbf</code> to the URL to use locally built tiles.
+      Add <code>?server=http://127.0.0.1:8766</code> to the URL to use a local tile server.
     </div>
   </div>
 
@@ -82,8 +83,9 @@
     };
 
     var params = new URLSearchParams(location.search);
-    var tilesUrl = params.get('tiles') || undefined;
-    var theme = 'light';
+    // ?server=http://127.0.0.1:8766 uses a local tile server (yarn demo:3d).
+    var server = params.get('server');
+    var theme = 'modern';
     var gebetaMap;
     var map;
     var orbitFrame = null;
@@ -92,7 +94,7 @@
     var glass = { minHeight: 40, useMaterial: true };
 
     function buildingsOptions() {
-      return { theme: theme, tilesUrl: tilesUrl, glass: glass };
+      return { theme: theme, glass: glass };
     }
 
     function setGlassHeight(meters) {
@@ -119,6 +121,7 @@
         bearing: start.bearing,
         pitch: 62,
         navigationControl: true,
+        style: server ? server + '/styles/standard/3d.json' : undefined,
         buildings3D: buildingsOptions(),
       });
       map.on('pitch', function() { document.getElementById('pitch').value = Math.round(map.getPitch()); });
@@ -126,7 +129,7 @@
       if (params.get('bench')) {
         // Let the landmark model and first view settle before measuring.
         map.once('idle', function() {
-          setTimeout(function() { runBuildings3DBenchmark(map, tilesUrl); }, 1500);
+          setTimeout(function() { runBuildings3DBenchmark(map, server); }, 1500);
         });
       }
 
@@ -147,6 +150,7 @@
     function setTheme(next) {
       theme = next;
       document.body.classList.toggle('dark', next === 'dark');
+      document.getElementById('theme-modern').classList.toggle('active', next === 'modern');
       document.getElementById('theme-light').classList.toggle('active', next === 'light');
       document.getElementById('theme-dark').classList.toggle('active', next === 'dark');
       gebetaMap.setBuildings3D(buildingsOptions());
@@ -175,18 +179,10 @@
   <script type="module">
     import { LandmarksLayer } from '../../packages/client/js/dist/landmarks.js';
 
-    var LANDMARKS = [
-      {
-        // Placeholder until the designer's model is ready: same footprint, height and heading.
-        id: 'cbe-hq',
-        url: '../../packages/assets/models/landmarks/cbe-hq-placeholder.glb',
-        lngLat: [38.754265, 9.016549],
-        bearing: 17.7,
-      },
-    ];
+    var server = new URLSearchParams(location.search).get('server') || 'https://tiles.gebeta.app';
 
     function start(map) {
-      window.landmarks = new LandmarksLayer(map, { landmarks: LANDMARKS });
+      window.landmarks = new LandmarksLayer(map, { modelsUrl: server + '/models/models.json' });
     }
     if (window.map) start(window.map);
     else window.addEventListener('gebeta:map', function(e) { start(e.detail); }, { once: true });

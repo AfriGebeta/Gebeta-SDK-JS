@@ -2,8 +2,24 @@
 
 import { useRef, useState } from 'react';
 import { GebetaMap, type GebetaMapRef } from '@gebeta/react';
+import { LandmarksLayer } from '@gebeta/react/landmarks';
 import { authProps, type Auth } from '../config';
 import '../panel.css';
+
+/** Parts that can be turned off. Each also takes an object with colors and sizes. */
+const PARTS = {
+  bridges: 'Bridges',
+  laneArrows: 'Lane arrows',
+  laneLines: 'Lane lines',
+  trees: 'Trees',
+  shadows: 'Shadows',
+} as const;
+type Part = keyof typeof PARTS;
+
+// Set VITE_GEBETA_TILE_SERVER to try a local tile server.
+const server = import.meta.env.VITE_GEBETA_TILE_SERVER as string | undefined;
+
+const THEMES = ['modern', 'light', 'dark'] as const;
 
 const PLACES: Record<string, { center: [number, number]; zoom: number; bearing: number }> = {
   'CBE Tower': { center: [38.755, 9.015], zoom: 16, bearing: -20 },
@@ -14,7 +30,8 @@ const PLACES: Record<string, { center: [number, number]; zoom: number; bearing: 
 };
 
 export default function Buildings3D({ auth }: { auth: Auth }) {
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<(typeof THEMES)[number]>('modern');
+  const [hidden, setHidden] = useState<Part[]>([]);
   const gebetaMapRef = useRef<GebetaMapRef>(null);
 
   function flyTo(name: string) {
@@ -32,17 +49,37 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
         bearing={-30}
         pitch={62}
         navigationControl
-        buildings3D={{ theme }}
+        onLoad={gm => {
+          const modelsUrl = `${server ?? 'https://tiles.gebeta.app'}/models/models.json`;
+          new LandmarksLayer(gm.getMap(), { modelsUrl });
+          if (import.meta.env.DEV) Object.assign(window, { sdk: gm, map: gm.getMap() });
+        }}
+        mapStyle={server ? `${server}/styles/standard/3d.json` : undefined}
+        buildings3D={{ theme, ...Object.fromEntries(hidden.map(part => [part, false])) }}
       />
       <div className="control-panel">
         <h3>3D Buildings</h3>
         <h4>Theme</h4>
-        <button type="button" onClick={() => setTheme('light')} disabled={theme === 'light'}>
-          Light
-        </button>
-        <button type="button" onClick={() => setTheme('dark')} disabled={theme === 'dark'}>
-          Dark
-        </button>
+        {THEMES.map(name => (
+          <button key={name} type="button" onClick={() => setTheme(name)} disabled={theme === name}>
+            {name[0].toUpperCase() + name.slice(1)}
+          </button>
+        ))}
+        <h4>Show</h4>
+        {(Object.keys(PARTS) as Part[]).map(part => (
+          <label key={part} style={{ display: 'block', fontSize: 13, lineHeight: 1.7 }}>
+            <input
+              type="checkbox"
+              checked={!hidden.includes(part)}
+              onChange={() =>
+                setHidden(
+                  hidden.includes(part) ? hidden.filter(other => other !== part) : [...hidden, part]
+                )
+              }
+            />{' '}
+            {PARTS[part]}
+          </label>
+        ))}
         <h4>Fly to</h4>
         {Object.keys(PLACES).map(name => (
           <button key={name} type="button" className="secondary" onClick={() => flyTo(name)}>

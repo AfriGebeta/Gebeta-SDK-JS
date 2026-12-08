@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run the 3D buildings demo locally: serves the locally built tiles and the example page, and
-# points the page at the local SDK build until you press Ctrl+C.
+# Run the 3D map demo locally against a tile server on this machine (SERVER, by default
+# GebetaTiles' tools/map-3d/preview.py), with the local SDK build until you press Ctrl+C.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -8,11 +8,11 @@ cd "$(dirname "$0")/../.."
 PAGE=apps/js/buildings-3d.html
 CDN_SDK='https://tiles.gebeta.app/static/current/gebeta-maps.umd.js'
 LOCAL_SDK='../../packages/client/js/dist/gebeta-maps.umd.js'
-TILES_PORT=8091
+SERVER=${SERVER:-http://127.0.0.1:8766}
 PAGE_PORT=8090
 
 [ -f apps/js/config.js ] || { echo "Missing apps/js/config.js (copy the template from an example page and add your API key)"; exit 1; }
-[ -d build/buildings3d/tiles ] || { echo "Missing build/buildings3d/tiles; run scripts/buildings3d/build_tiles.py first"; exit 1; }
+curl -sf -o /dev/null "$SERVER/styles/standard/3d.json" || { echo "No 3D style at $SERVER; start GebetaTiles/tools/map-3d/preview.py first"; exit 1; }
 [ -f packages/client/js/dist/gebeta-maps.umd.js ] || { echo "Missing the SDK build; run yarn build first"; exit 1; }
 
 cleanup() {
@@ -26,11 +26,10 @@ trap cleanup EXIT INT TERM
 
 sed -i "s#$CDN_SDK#$LOCAL_SDK#" "$PAGE"
 
-npx -y http-server build/buildings3d/tiles -p "$TILES_PORT" --cors -s &
 npx -y http-server . -p "$PAGE_PORT" -c-1 -s &
 
-URL="http://localhost:$PAGE_PORT/$PAGE?tiles=http://localhost:$TILES_PORT/{z}/{x}/{y}.pbf"
-until curl -sf -o /dev/null "http://localhost:$PAGE_PORT/$PAGE" && curl -sf -o /dev/null "http://localhost:$TILES_PORT/metadata.json"; do
+URL="http://localhost:$PAGE_PORT/$PAGE?server=$SERVER"
+until curl -sf -o /dev/null "http://localhost:$PAGE_PORT/$PAGE"; do
   sleep 0.5
 done
 

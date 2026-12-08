@@ -38,7 +38,13 @@ const examples = [
     title: '3D Buildings',
     import: "import { GebetaMap } from '@gebeta/react'",
     description:
-      'Addis Ababa in 3D with real building heights, glass towers, and light/dark themes.',
+      'Addis Ababa in 3D: buildings, trees, bridges, landmarks and shadows, in three themes.',
+  },
+  {
+    route: '/navigation-3d',
+    title: '3D Navigation',
+    import: "import { GebetaMap, NavigationPanel, useNavigation } from '@gebeta/react'",
+    description: 'A simulated drive through Addis Ababa, seen from behind the vehicle.',
   },
 ];
 

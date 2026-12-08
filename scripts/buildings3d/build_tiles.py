@@ -23,8 +23,7 @@ Usage:
   pip install duckdb pyarrow shapely mapbox-vector-tile   # tippecanoe must be on PATH
   GEBETA_API_KEY=... python3 scripts/buildings3d/build_tiles.py --out build/buildings3d
 
-Upload the resulting `tiles/` directory to `tiles.gebeta.app/tiles/buildings3d/`
-(served as `application/x-protobuf`, uncompressed).
+The resulting `tiles/` directory is served as https://tiles.gebeta.app/tiles/l6/ (see README.md).
 """
 import argparse
 import gzip

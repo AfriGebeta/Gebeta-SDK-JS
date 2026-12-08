@@ -51,7 +51,7 @@ This updates both the `package.json` deps in bundled apps **and** the `<script s
 
 ## 3D buildings benchmark
 
-Open `buildings-3d.html?bench=1` (add `&tiles=...` to test a local tileset). It flies a fixed
+Open `buildings-3d.html?bench=1` (add `&server=...` to test a local tile server). It flies a fixed
 route over Addis Ababa, orbits once, and prints frame timing (fps, p50/p95/max frame time,
 frames over 50 ms), per-stop load time and the number of building tiles loaded. Reload between
 runs so each starts with an empty tile cache. Tile bytes are fetched in web workers, so read

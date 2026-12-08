@@ -1,4 +1,4 @@
-// Benchmark for the 3D buildings demo. Open buildings-3d.html?bench=1 (plus ?tiles=...) and it
+// Benchmark for the 3D buildings demo. Open buildings-3d.html?bench=1 (plus &server=...) and it
 // flies a fixed route over Addis, then reports frame timing and tile transfer. Reload between
 // runs so every run starts with an empty tile cache.
 (function () {
@@ -144,10 +144,8 @@
     pre.textContent = JSON.stringify(result, null, 2);
   }
 
-  window.runBuildings3DBenchmark = async function (map, tilesUrl) {
-    var tilesHost = tilesUrl
-      ? new URL(tilesUrl.replace(/\{[xyz]\}/g, '0')).host
-      : 'tiles.gebeta.app';
+  window.runBuildings3DBenchmark = async function (map, server) {
+    var tilesHost = server ? new URL(server).host : 'tiles.gebeta.app';
     show({ status: 'running…' });
     var result = await run(map, tilesHost);
     console.log('[bench]', JSON.stringify(result));

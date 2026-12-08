@@ -1,6 +1,7 @@
-# 3D Buildings
+# 3D Map
 
-Render Addis Ababa in 3D with real building heights, glass towers, light and dark themes.
+Render Addis Ababa in 3D: real building heights, trees, raised bridges, lane markings, landmark
+models and sun shadows, in three themes. For driving on it, see [Navigation](./navigation.md).
 
 Heights come from [GlobalBuildingAtlas](https://github.com/zhu-xlab/GlobalBuildingAtlas)
 (TUM, CC BY 4.0), which estimates a height for every footprint from satellite imagery.
@@ -19,23 +20,71 @@ sdk.init({
 });
 ```
 
-Buildings rise out of the ground from zoom 14. Towers of 40 m and taller get glass facades.
+Buildings rise out of the ground from zoom 14. Towers of 40 m and taller get a glass color.
+Without a `style` or `styleUrl` of your own, the map uses Gebeta's 3D style
+(`API.Map.Constants.BUILDINGS_3D.STYLE_URL`). Trees, bridges and lane markings need that style; with
+another one you get the buildings only.
+
+## Themes
+
+| `theme`            | Look                                                             |
+| ------------------ | ---------------------------------------------------------------- |
+| `modern` (default) | Dark asphalt with lane markings, bright greens, pastel buildings |
+| `light`            | Gebeta's blue-grey daytime colors                                |
+| `dark`             | The city at dusk: slate ground, teal parks, strong shadows       |
+
+Labels have a contrast of at least 4.5:1 with their outline in every theme.
 
 ## Options
+
+Everything can be turned off with `false` or adjusted with an object. Colors default to the theme's.
 
 ```js
 sdk.init({
   container: 'map',
   buildings3D: {
-    theme: 'dark', // 'light' (default) | 'dark' — dark also recolors the base map
+    theme: 'modern', // 'modern' | 'light' | 'dark'
     minZoom: 14, // zoom where buildings start rising
     heightScale: 1, // exaggerate (>1) or flatten (<1) every building
-    glassFacades: true, // textured curtain walls on tall buildings
+    glassFacades: false, // textured curtain walls on tall buildings
     sky: true, // sky and horizon fog when tilted
     occludeLabels: true, // glass towers cover labels behind them (low-rise never do)
+    trees: { maxTrees: 12000, scale: 1, faceted: false, color: '#9ccf7c' },
+    bridges: {
+      height: 6, // meters
+      rampLength: 50, // meters
+      parapets: true,
+      piers: true,
+      laneLines: true,
+      roadColor: '#55575e',
+      structureColor: '#e9e5e3',
+    },
+    laneArrows: { color: '#ffffff', straight: true, turns: true, spacing: 120 },
+    laneLines: { color: '#e9e9ec', centerColor: '#e3b94a' },
+    shadows: { color: '#3a3142', opacity: 0.3 },
+    labels: { scale: 1, pointsOfInterest: true },
+    adaptiveResolution: true, // fewer pixels while a slow device moves the map
   },
 });
 ```
+
+Colors of trees, bridges, shadows and arrows must be `#rrggbb`. The camera tilts up to 70° unless you
+pass `maxPitch`; flatter views load many more tiles and enlarge the labels near the camera.
+
+## Trees
+
+Trees show where trees stand and how they accumulate, not an exact count. Their positions come
+from satellite imagery; crowns close together are grouped into fewer, wider ones. A forest looks
+dense and a street row stays a row, while the tiles stay small and the map stays fast.
+
+## Performance
+
+The 3D scene is a separate chunk of about 16 KB (gzipped), loaded only with `buildings3D`. All
+trees are drawn in two draw calls at 16 bytes each, all bridges in one, from tiles the map has
+already loaded. `three` is needed only for landmark models.
+
+Streets and parks load first, then the buildings, then trees and landmarks. On a device that can't
+keep up, the map draws fewer pixels while it moves and is sharp again when it rests.
 
 ## Choosing glass towers
 
@@ -74,7 +123,7 @@ with `map.addLayer()` need to be re-added on the next `style.load` event.
 ```jsx
 import { GebetaMap } from '@gebeta/react';
 
-<GebetaMap auth={auth} center={[38.7614, 9.0112]} zoom={16} buildings3D={{ theme: 'light' }} />;
+<GebetaMap auth={auth} center={[38.7614, 9.0112]} zoom={16} buildings3D={{ theme: 'dark' }} />;
 ```
 
 Changing the `buildings3D` prop updates the live map.
@@ -87,8 +136,8 @@ import { GebetaMap } from '@gebeta/react-native';
 <GebetaMap auth={auth} center={[38.7614, 9.0112]} zoom={16} buildings3D />;
 ```
 
-On native, tall buildings use a flat glass color instead of the facade texture, and the sky is
-not drawn.
+On native, trees are flat round crowns, bridges and roads stay flat, shadows are simple, and the sky
+is not drawn. The options marked "Web only" in the types have no effect there.
 
 ## Data
 
@@ -105,27 +154,34 @@ renders landmarks. Install `three` (an optional peer dependency) and add a `Land
 import { LandmarksLayer } from '@gebeta/js/landmarks';
 
 const map = sdk.init({ container: 'map', buildings3D: true });
+
+// Gebeta's landmarks: CBE HQ, National Palace, Addis Ababa Stadium, Museum of Art and Science
+new LandmarksLayer(map, { modelsUrl: 'https://tiles.gebeta.app/models/models.json' });
+
+// or your own
 const landmarks = new LandmarksLayer(map, {
+  layerId: 'my-landmarks',
   landmarks: [
     {
-      id: 'cbe-hq',
-      url: 'https://assets.gebeta.app/models/landmarks/cbe-hq.glb',
+      id: 'head-office',
+      url: '/models/head-office.glb',
       lngLat: [38.754265, 9.016549],
       bearing: 17.7,
     },
   ],
 });
 
-landmarks.remove('cbe-hq'); // restores the extruded building
+landmarks.remove('head-office'); // restores the extruded building
 ```
 
 Models are glTF binary (`.glb`) in meters with +Y up and the origin at the ground-floor
-center. The 3D building under each model is flattened automatically, models and buildings
+center. The 3D building under each model is left out automatically, models and buildings
 occlude each other correctly, and landmarks survive `setBuildings3D()` theme switches.
 See `packages/assets/models/landmarks/README.md` for the full model spec.
 
-Landmarks switch to night lighting (moonlight, night-sky reflections, glowing glass) when the
-map is dark, for example after `setBuildings3D({ theme: 'dark' })`. Force it with
+In React, import it from `@gebeta/react/landmarks`.
+
+Landmarks switch to dusk lighting (their own colors, a little cooler and dimmer) when the map is dark, for example after `setBuildings3D({ theme: 'dark' })`. Force it with
 `lighting: 'day' | 'night'` or `landmarks.setLighting(...)`. Landmarks are drawn over map
 labels so labels behind a tower don't show through it; pass `occludeLabels: false` to keep
 labels on top.
