@@ -1,5 +1,6 @@
 import {
   BackSide,
+  Box3,
   BufferAttribute,
   Camera,
   Color,
@@ -13,6 +14,7 @@ import {
   Scene,
   SphereGeometry,
   Vector3,
+  Vector4,
   WebGLRenderer,
 } from 'three';
 import type { MeshStandardMaterial, Object3D, Texture } from 'three';
@@ -20,6 +22,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { API } from '@gebeta/api';
 import { BUILDINGS_3D_LAYER_IDS, BUILDINGS_3D_SOURCE_ID } from '@gebeta/core';
+import { HOTSPOT_DEFAULTS, Hotspots } from './hotspots';
+import type { HotspotOptions } from './hotspots';
+import { drawPicture } from './picture';
 
 /**
  * A hand-made 3D model placed on the map, the way Mapbox renders landmark towers.
@@ -31,6 +36,8 @@ import { BUILDINGS_3D_LAYER_IDS, BUILDINGS_3D_SOURCE_ID } from '@gebeta/core';
 export interface Landmark {
   /** Unique id, used by `remove()` */
   id: string;
+  /** Shown on its hotspot. Landmarks without a name have none. */
+  name?: string;
   /** URL of the `.glb` model */
   url: string;
   /** Where the model's origin goes, `[lng, lat]` */
@@ -59,6 +66,10 @@ export interface Landmark {
    * the model never overlaps them. Gebeta's own list has them.
    */
   buildings?: Array<string | number>;
+  /** Bearing its front faces, for the picture on its hotspot (default: 135, south-east) */
+  facing?: number;
+  /** URL of a picture for its hotspot, instead of one drawn from the model */
+  image?: string;
 }
 
 export interface LandmarksLayerOptions {
@@ -82,6 +93,11 @@ export interface LandmarksLayerOptions {
    * it (default: true). Labels in front of a tower sit lower on screen and stay visible.
    */
   occludeLabels?: boolean;
+  /**
+   * Float a round picture with the name over each landmark; a click flies to it (default: false).
+   * Pass an object to adjust it.
+   */
+  hotspots?: boolean | HotspotOptions;
 }
 
 export type LandmarkLighting = 'auto' | 'day' | 'night';
@@ -117,6 +133,9 @@ interface LandmarkMap {
     | undefined;
   getSource(id: string): unknown;
   getCanvas(): HTMLCanvasElement;
+  getCanvasContainer(): HTMLElement;
+  getPitch(): number;
+  flyTo(options: object): unknown;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;
   isSourceLoaded(id: string): boolean;
@@ -139,6 +158,12 @@ interface Placed {
   details: Object3D[];
   /** Extruded buildings it replaces */
   buildingIds: Set<string | number>;
+  /** Meters above ground of its highest point */
+  top: number;
+  /** Half of its largest extent, in meters */
+  radius: number;
+  /** On the map, not just loaded */
+  revealed: boolean;
 }
 
 const EARTH_CIRCUMFERENCE = 40075016.686;
@@ -151,6 +176,18 @@ const LOAD_DISTANCE = 3000;
 const DETAIL_ZOOM = 17.4;
 const DETAIL_MATERIAL = 'detail';
 const RISE_MS = 450;
+/**
+ * A click on a hotspot flies to where the landmark fills `share` of the map, with its foot `offset`
+ * below the middle. Towers come toward the camera and need more room above.
+ */
+const FLY_TO = {
+  flat: { share: 0.5, offset: 0.04 },
+  tall: { share: 0.34, offset: 0.3 },
+  maxZoom: 19.5,
+  pitch: 60,
+};
+/** Meters between the top of a landmark and the stem of its hotspot */
+const HOTSPOT_GAP = 3;
 /** Show a model after this long even if tiles are still loading. */
 const REVEAL_TIMEOUT_MS = 4000;
 const EXTRUSIONS = [
@@ -211,6 +248,8 @@ export class LandmarksLayer {
   private readonly occludeLabels: boolean;
   private lighting: LandmarkLighting;
   private timeOfDay: 'day' | 'night' = 'day';
+  private hotspots: Hotspots | null = null;
+  private hotspotOptions: HotspotOptions & typeof HOTSPOT_DEFAULTS = HOTSPOT_DEFAULTS;
 
   constructor(map: unknown, options: LandmarksLayerOptions = {}) {
     this.map = map as LandmarkMap;
@@ -220,6 +259,8 @@ export class LandmarksLayer {
 
     this.sun.position.set(-0.6, 1, 0.4);
     this.scene.add(this.sun, this.hemisphere);
+
+    this.setHotspots(options.hotspots ?? false);
 
     this.map.on('style.load', this.onStyleLoad);
     this.map.on('idle', this.findReplacedBuildings);
@@ -242,7 +283,13 @@ export class LandmarksLayer {
     if (!response.ok) throw new Error(`${base.href} returned ${response.status}`);
     const list: Landmark[] = await response.json();
     if (this.destroyed) return;
-    this.waiting.push(...list.map(item => ({ ...item, url: new URL(item.url, base).href })));
+    this.waiting.push(
+      ...list.map(item => ({
+        ...item,
+        url: new URL(item.url, base).href,
+        ...(item.image && { image: new URL(item.image, base).href }),
+      }))
+    );
     this.loadNearby();
   }
 
@@ -291,7 +338,17 @@ export class LandmarksLayer {
         details.push(node);
       }
     });
-    const placed = { landmark, group, details, buildingIds: new Set(landmark.buildings) };
+    const box = new Box3().setFromObject(group);
+    const size = box.getSize(new Vector3());
+    const placed = {
+      landmark,
+      group,
+      details,
+      buildingIds: new Set(landmark.buildings),
+      top: box.max.y,
+      radius: Math.max(size.x, size.y, size.z) / 2,
+      revealed: false,
+    };
     this.placed.set(landmark.id, placed);
     this.applyGlow(group);
     return placed;
@@ -304,6 +361,7 @@ export class LandmarksLayer {
     this.applyFilters();
     await this.tilesLoaded();
     if (this.destroyed) return;
+    placed.forEach(item => (item.revealed = true));
     this.rise(placed.map(({ group, landmark }) => ({ group, scale: landmark.scale ?? 1 })));
   }
 
@@ -346,6 +404,7 @@ export class LandmarksLayer {
     this.scene.remove(placed.group);
     disposeObject(placed.group);
     this.placed.delete(id);
+    this.hotspots?.delete(id);
     this.applyFilters();
     this.map.triggerRepaint();
   }
@@ -354,6 +413,98 @@ export class LandmarksLayer {
   setLighting(lighting: LandmarkLighting): void {
     this.lighting = lighting;
     this.updateTimeOfDay();
+  }
+
+  /** Show, adjust or hide the hotspots. */
+  setHotspots(hotspots: boolean | HotspotOptions): void {
+    this.hotspots?.remove();
+    this.hotspots = null;
+    if (hotspots) {
+      this.hotspotOptions = { ...HOTSPOT_DEFAULTS, ...(hotspots === true ? {} : hotspots) };
+      this.hotspots = new Hotspots(
+        this.map.getCanvasContainer(),
+        this.hotspotOptions.size,
+        this.onHotspotClick
+      );
+      this.hotspots.setTimeOfDay(this.timeOfDay);
+    }
+    this.map.triggerRepaint();
+  }
+
+  private onHotspotClick = (id: string): void => {
+    const placed = this.placed.get(id);
+    if (!placed) return;
+    if (this.hotspotOptions.flyTo) {
+      const { clientWidth, clientHeight } = this.map.getCanvas();
+      const { flat, tall } = FLY_TO;
+      const tallness = Math.min(1, placed.top / (2 * placed.radius));
+      const share = flat.share + (tall.share - flat.share) * tallness;
+      const offset = flat.offset + (tall.offset - flat.offset) * tallness;
+      const pixels = Math.min(clientWidth, clientHeight) * share;
+      // At zoom 0 the world is 512 pixels wide.
+      const metersAtZoom0 = 1 / metersToMercator(placed.landmark.lngLat[1]) / 512;
+      const zoom = Math.log2((metersAtZoom0 * pixels) / (2 * placed.radius));
+      this.map.flyTo({
+        center: placed.landmark.lngLat,
+        zoom: Math.min(FLY_TO.maxZoom, zoom),
+        pitch: Math.max(FLY_TO.pitch, this.map.getPitch()),
+        offset: [0, clientHeight * offset],
+      });
+    }
+    this.hotspotOptions.onClick?.(id);
+  };
+
+  /** Draw the picture of one new hotspot per frame: reading it back makes the GPU wait. */
+  private addNextHotspot(renderer: WebGLRenderer): void {
+    const next = [...this.placed.values()].find(
+      ({ landmark, revealed }) => revealed && landmark.name && !this.hotspots!.has(landmark.id)
+    );
+    if (!next) return;
+    const { landmark, group } = next;
+    let picture: HTMLElement;
+    if (landmark.image) {
+      picture = Object.assign(new Image(), { src: landmark.image, alt: '', draggable: false });
+    } else {
+      const { y } = group.scale;
+      group.scale.y = landmark.scale ?? 1; // it may still be rising
+      this.showDetails(true);
+      renderer.resetState();
+      picture = drawPicture(
+        renderer,
+        this.scene,
+        group,
+        landmark.facing ?? 135,
+        this.hotspotOptions.size * 2
+      );
+      group.scale.y = y;
+    }
+    this.hotspots!.add(landmark.id, landmark.name!, picture);
+    this.map.triggerRepaint();
+  }
+
+  private updateHotspots(): void {
+    if (!this.hotspots) return;
+    const { minZoom, maxDistance } = this.hotspotOptions;
+    if (this.map.getZoom() < Math.max(minZoom, MIN_ZOOM)) {
+      this.hotspots.update([]);
+      return;
+    }
+    const { clientWidth, clientHeight } = this.map.getCanvas();
+    const { lng, lat } = this.map.getCenter();
+    const anchors = [];
+    for (const { landmark, group, top, revealed } of this.placed.values()) {
+      if (!revealed || metersBetween(landmark.lngLat, [lng, lat]) > maxDistance) continue;
+      const point = new Vector4(group.position.x, top + HOTSPOT_GAP, group.position.z, 1);
+      point.applyMatrix4(this.camera.projectionMatrix);
+      if (point.w <= 0) continue; // behind the camera
+      anchors.push({
+        id: landmark.id,
+        x: ((point.x / point.w + 1) / 2) * clientWidth,
+        y: ((1 - point.y / point.w) / 2) * clientHeight,
+        depth: point.w,
+      });
+    }
+    this.hotspots.update(anchors);
   }
 
   /** Remove every landmark, the custom layer and its listeners. */
@@ -365,6 +516,8 @@ export class LandmarksLayer {
     this.map.off('moveend', this.loadNearby);
     this.map.off('webglcontextrestored', this.dropRenderer);
     this.waiting = [];
+    this.hotspots?.remove();
+    this.hotspots = null;
     if (this.map.getLayer(this.id)) this.map.removeLayer(this.id);
     Object.values(this.environments).forEach(texture => texture?.dispose());
     this.renderer?.dispose();
@@ -427,7 +580,11 @@ export class LandmarksLayer {
     this.hemisphere.intensity = rig.hemisphere.intensity;
     this.scene.environment = this.environments[next] ?? null;
     this.scene.environmentIntensity = rig.reflections;
-    if (changed) this.placed.forEach(placed => this.applyGlow(placed.group));
+    if (changed) {
+      this.placed.forEach(placed => this.applyGlow(placed.group));
+      this.hotspots?.clear(); // drawn again in the new light
+      this.hotspots?.setTimeOfDay(next);
+    }
     this.map.triggerRepaint();
   }
 
@@ -500,7 +657,11 @@ export class LandmarksLayer {
       },
       render: (_gl: WebGLRenderingContext, matrix: number[]) => {
         if (!this.renderer || !this.origin || this.placed.size === 0) return;
-        if (this.map.getZoom() < MIN_ZOOM) return;
+        if (this.map.getZoom() < MIN_ZOOM) {
+          this.updateHotspots();
+          return;
+        }
+        if (this.hotspots) this.addNextHotspot(this.renderer);
         this.showDetails(this.map.getZoom() >= DETAIL_ZOOM);
         const { x, y, scale } = this.origin;
         const local = new Matrix4()
@@ -510,6 +671,7 @@ export class LandmarksLayer {
         this.camera.projectionMatrix = new Matrix4().fromArray(matrix).multiply(local);
         this.renderer.resetState();
         this.renderer.render(this.scene, this.camera);
+        this.updateHotspots();
       },
     };
   }

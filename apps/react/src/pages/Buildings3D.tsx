@@ -32,7 +32,9 @@ const PLACES: Record<string, { center: [number, number]; zoom: number; bearing: 
 export default function Buildings3D({ auth }: { auth: Auth }) {
   const [theme, setTheme] = useState<(typeof THEMES)[number]>('modern');
   const [hidden, setHidden] = useState<Part[]>([]);
+  const [hotspots, setHotspots] = useState(true);
   const gebetaMapRef = useRef<GebetaMapRef>(null);
+  const landmarksRef = useRef<LandmarksLayer | null>(null);
 
   function flyTo(name: string) {
     const { center, zoom, bearing } = PLACES[name];
@@ -53,7 +55,7 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
           const modelsUrl = server
             ? `${server}/models/models.json`
             : 'https://tiles.gebeta.app/static/models/models.json';
-          new LandmarksLayer(gm.getMap(), { modelsUrl });
+          landmarksRef.current = new LandmarksLayer(gm.getMap(), { modelsUrl, hotspots });
           if (import.meta.env.DEV) Object.assign(window, { sdk: gm, map: gm.getMap() });
         }}
         mapStyle={server ? `${server}/styles/standard/3d.json` : undefined}
@@ -82,6 +84,17 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
             {PARTS[part]}
           </label>
         ))}
+        <label style={{ display: 'block', fontSize: 13, lineHeight: 1.7 }}>
+          <input
+            type="checkbox"
+            checked={hotspots}
+            onChange={() => {
+              landmarksRef.current?.setHotspots(!hotspots);
+              setHotspots(!hotspots);
+            }}
+          />{' '}
+          Hotspots
+        </label>
         <h4>Fly to</h4>
         {Object.keys(PLACES).map(name => (
           <button key={name} type="button" className="secondary" onClick={() => flyTo(name)}>

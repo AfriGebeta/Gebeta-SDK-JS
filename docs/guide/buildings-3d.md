@@ -155,7 +155,7 @@ import { LandmarksLayer } from '@gebeta/js/landmarks';
 
 const map = sdk.init({ container: 'map', buildings3D: true });
 
-// Gebeta's landmarks: CBE HQ, National Palace, Addis Ababa Stadium, Museum of Art and Science
+// Gebeta's landmarks: CBE HQ, National Palace, Adwa Victory Memorial and more
 new LandmarksLayer(map, { modelsUrl: 'https://tiles.gebeta.app/static/models/models.json' });
 
 // or your own
@@ -181,6 +181,28 @@ See [Landmark models](./landmark-models.md) for the full model spec.
 
 Parts thinner than about a meter (fins, railings) flicker from afar. Give them a material named
 `detail` and they are drawn only from close by.
+
+### Hotspots
+
+`hotspots: true` floats a round picture with the name over each landmark. A click flies to it.
+
+```js
+const landmarks = new LandmarksLayer(map, {
+  modelsUrl: 'https://tiles.gebeta.app/static/models/models.json',
+  hotspots: {
+    size: 56, // pixels
+    minZoom: 15,
+    maxDistance: 1500, // meters from the center of the map
+    flyTo: true,
+    onClick: id => openCard(id),
+  },
+});
+
+landmarks.setHotspots(false);
+```
+
+Your own landmarks need a `name` to get one. The picture is drawn from the model, seen from the side
+it faces (`facing`, a bearing, south-east by default); set `image` to use a photo instead.
 
 In React, import it from `@gebeta/react/landmarks`.
 
