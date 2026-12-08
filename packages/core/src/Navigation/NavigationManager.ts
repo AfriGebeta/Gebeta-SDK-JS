@@ -3,6 +3,7 @@ import { EventEmitter } from '../utils/EventEmitter';
 import { TrackingManager } from '../Tracking/TrackingManager';
 import { HttpTrackingManager } from '../Tracking/HttpTrackingManager';
 import { normalizeAuth, type AuthInput, type ResolvedAuth } from '../Auth/resolveAuth';
+import { RouteFollower } from './RouteFollower';
 import {
   nearestPointOnLine,
   calculateRouteDistance,
@@ -27,6 +28,8 @@ export interface NavigationEventMap {
   offroute: (event: API.Navigation.Events.OffRouteEvent) => void;
   arrive: (event: API.Navigation.Events.ArriveEvent) => void;
   error: (error: NavigationError) => void;
+  /** The camera stopped following because the user moved the map, or follows again. */
+  followchange: (following: boolean) => void;
 }
 
 /**
@@ -49,6 +52,7 @@ export class NavigationManager extends EventEmitter<NavigationEventMap> {
   private routeCoordinates: [number, number][] = [];
   private totalRouteDistance = 0;
   private stepDistances: number[] = [];
+  private follower: RouteFollower | null = null;
   private lastLocation: LocationData | null = null;
   private readonly auth: ResolvedAuth;
   private readonly clientId?: string;
@@ -110,10 +114,11 @@ export class NavigationManager extends EventEmitter<NavigationEventMap> {
     this.routeCoordinates = route.geometry.coordinates;
     this.totalRouteDistance = calculateRouteDistance(this.routeCoordinates);
     this.calculateStepDistances();
+    this.follower = new RouteFollower(this.routeCoordinates, route.instructions);
     this.currentStepIndex = this.route.instructions && this.route.instructions.length > 0 ? 0 : -1;
     this.isActive = true;
 
-    this.startTracking(startOptions);
+    if (startOptions.tracking !== false) this.startTracking(startOptions);
 
     this.locationProvider.start((location: LocationData) => {
       this.updateLocation(location);
@@ -284,7 +289,9 @@ export class NavigationManager extends EventEmitter<NavigationEventMap> {
       this.totalRouteDistance
     );
 
-    const newStepIndex = findStepIndex(locationPoint, this.routeCoordinates, this.stepDistances);
+    const newStepIndex =
+      this.follower?.stepIndexAt(nearest.along) ??
+      findStepIndex(locationPoint, this.routeCoordinates, this.stepDistances);
 
     if (newStepIndex !== this.currentStepIndex && this.route.instructions) {
       const previousStep = this.route.instructions[this.currentStepIndex];
@@ -304,12 +311,15 @@ export class NavigationManager extends EventEmitter<NavigationEventMap> {
         : undefined;
     const remainingDuration = this.calculateRemainingDuration(remainingDistance);
 
+    const next = this.follower?.nextManeuver(nearest.along);
+
     this.emit('progress', {
       remainingDistance,
       remainingDuration,
       currentStep,
       stepIndex: this.currentStepIndex,
       progress,
+      ...(next ? { nextStep: next.instruction, distanceToNextStep: next.distance } : {}),
     });
 
     if (nearest.distance > this.options.offRouteThresholdMeters) {
@@ -374,6 +384,7 @@ export class NavigationManager extends EventEmitter<NavigationEventMap> {
       this.routeCoordinates = newRoute.geometry.coordinates;
       this.totalRouteDistance = calculateRouteDistance(this.routeCoordinates);
       this.calculateStepDistances();
+      this.follower = new RouteFollower(this.routeCoordinates, newRoute.instructions);
       this.currentStepIndex = 0;
 
       this.emit('start', { route: newRoute });

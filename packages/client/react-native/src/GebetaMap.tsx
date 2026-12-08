@@ -23,6 +23,7 @@ import { GebetaMapContext } from './context/MapContext';
 import { createPlatform, type PlatformContext } from './adapters/createPlatform';
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
 import { MarkerRenderer } from './adapters/MarkerRenderer';
+import { VehicleOverlay } from './Navigation/Vehicle';
 import { fetchSignedStyle } from './utils/signStyle';
 
 const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
@@ -78,6 +79,7 @@ export function GebetaMap({
 
   const mapRef = useRef<MapRef | null>(null);
   const cameraRef = useRef<CameraRef | null>(null);
+  const mapHeight = useRef(0);
 
   const auth = useMemo(
     () => resolveAuth({ apiKey, auth: authProp }),
@@ -110,6 +112,9 @@ export function GebetaMap({
           center: { lng: center[0], lat: center[1] },
           zoom,
         });
+        platform.mapHandle.styleLayers = ((JSON.parse(json) as StyleSpec).layers ?? []).map(
+          ({ id, type }) => ({ id, type })
+        );
         setContextValue({ platform });
         setSignedStyleJson(json);
         onLoad?.();
@@ -133,6 +138,7 @@ export function GebetaMap({
   const attachRefs = useCallback(() => {
     const handle = contextValue?.platform.mapHandle;
     if (!handle) return;
+    handle.height = mapHeight.current;
     handle.mapRef = mapRef.current;
     handle.cameraRef = cameraRef.current;
   }, [contextValue]);
@@ -168,7 +174,13 @@ export function GebetaMap({
 
   return (
     <GebetaMapContext.Provider value={contextValue}>
-      <View style={[styles.container, style]}>
+      <View
+        style={[styles.container, style]}
+        onLayout={event => {
+          mapHeight.current = event.nativeEvent.layout.height;
+          if (contextValue) contextValue.platform.mapHandle.height = mapHeight.current;
+        }}
+      >
         {signedStyleJson && contextValue ? (
           <MapLibreMap
             ref={ref => {
@@ -181,6 +193,10 @@ export function GebetaMap({
             attribution={false}
             compass
             onDidFinishLoadingStyle={handleStyleLoaded}
+            onRegionWillChange={event => {
+              if (event.nativeEvent.userInteraction)
+                contextValue.platform.mapHandle.emit('usermove');
+            }}
             onRegionDidChange={handleRegionDidChange}
             onPress={event => {
               const pressed = event.nativeEvent as PressEvent;
@@ -219,6 +235,7 @@ export function GebetaMap({
             )}
           </View>
         )}
+        {contextValue && <VehicleOverlay handle={contextValue.platform.mapHandle} />}
         <View pointerEvents="box-none" style={styles.overlay}>
           {/*
             `box-none` on the wrapper too so it never captures map taps itself — only the

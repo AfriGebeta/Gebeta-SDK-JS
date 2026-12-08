@@ -1,6 +1,9 @@
 import { NavigationManager as CoreNavigationManager } from '@gebeta/core';
 import type { AuthInput, NavigationEventMap } from '@gebeta/core';
 import { API, ValidationError } from '@gebeta/api';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { BridgesLayer } from '../Map3D/BridgesLayer';
+import { NavigationView } from './NavigationView';
 
 type IMapAdapter = API.Platform.Types.IMapAdapter;
 type IMarkerFactory = API.Platform.Types.IMarkerFactory;
@@ -13,7 +16,8 @@ type NavigationStartOptions = API.Navigation.Types.StartOptions;
 
 /**
  * Browser navigation manager — wraps the core NavigationManager and adds
- * map rendering: a live location marker and a camera that follows the driver.
+ * map rendering: the route as a ribbon on the road, the vehicle on it, and a tilted 3D camera
+ * that glides along behind. Change the look with `view`, or pass `view: false` for a plain dot.
  *
  * Access via `sdk.navigation` after calling `sdk.init()`.
  *
@@ -26,12 +30,18 @@ type NavigationStartOptions = API.Navigation.Types.StartOptions;
  * sdk.navigation.on('arrive', () => console.log('Arrived!'));
  *
  * sdk.navigation.start(route, { userId: 'user-123' }, BrowserLocationProvider.getInstance());
+ *
+ * // The user moved the map: offer a button that calls recenter()
+ * sdk.navigation.on('followchange', following => (button.hidden = following));
  * ```
  */
 export class NavigationManager {
   private readonly core: CoreNavigationManager;
   private readonly mapAdapter: IMapAdapter;
   private readonly markerFactory: IMarkerFactory;
+  private view: NavigationView | null = null;
+  /** @internal Set by `GebetaMaps`: the raised roads of the 3D map */
+  getBridges: () => BridgesLayer | null = () => null;
   private locationMarker: IMarker | null = null;
   private isFollowingLocation = false;
   private lastKnownLocation: API.Platform.Types.LocationData | null = null;
@@ -79,8 +89,22 @@ export class NavigationManager {
     startOptions: NavigationStartOptions,
     locationProvider: ILocationProvider
   ): void {
-    this.createLocationMarker(route);
-    this.isFollowingLocation = true;
+    this.view?.destroy();
+    this.view = null;
+    const map = (this.mapAdapter as { getMapLibreMap?: () => MapLibreMap }).getMapLibreMap?.();
+    const hasRoute = (route?.geometry?.coordinates?.length ?? 0) > 1;
+    if (startOptions.view !== false && map && hasRoute) {
+      this.view = new NavigationView(
+        map,
+        route,
+        startOptions.view ?? {},
+        () => this.getBridges(),
+        following => this.core.emit('followchange', following)
+      );
+    } else {
+      this.createLocationMarker(route);
+      this.isFollowingLocation = true;
+    }
 
     const wrappedLocationProvider = this.createWrappedLocationProvider(locationProvider);
     this.core.start(route, startOptions, wrappedLocationProvider);
@@ -97,6 +121,7 @@ export class NavigationManager {
       start: (onLocation: (location: API.Platform.Types.LocationData) => void) => {
         locationProvider.start((location: API.Platform.Types.LocationData) => {
           this.lastKnownLocation = location;
+          this.view?.update(location);
           this.updateLocationMarker(location);
           this.updateCamera();
           onLocation(location);
@@ -113,6 +138,27 @@ export class NavigationManager {
    */
   stop(): void {
     this.core.stop();
+    this.removeView();
+  }
+
+  /** Follow the vehicle again after the user moved the map. */
+  recenter(): void {
+    this.view?.setFollowing(true);
+  }
+
+  /** Show the rest of the route from above. `recenter()` goes back to the vehicle. */
+  showOverview(): void {
+    this.view?.showOverview();
+  }
+
+  /** Is the camera following the vehicle? */
+  isFollowing(): boolean {
+    return this.view?.isFollowing ?? this.isFollowingLocation;
+  }
+
+  private removeView(): void {
+    this.view?.destroy();
+    this.view = null;
     this.removeLocationMarker();
     this.isFollowingLocation = false;
   }
@@ -129,6 +175,10 @@ export class NavigationManager {
     this.core.on('stepchange', () => {
       this.updateCamera();
     });
+
+    // A reroute starts again with the new route; arriving stops without a call to stop().
+    this.core.on('start', ({ route }) => this.view?.setRoute(route));
+    this.core.on('stop', () => this.removeView());
   }
 
   /**

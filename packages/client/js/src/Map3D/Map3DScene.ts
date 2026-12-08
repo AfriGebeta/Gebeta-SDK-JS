@@ -25,7 +25,8 @@ function settings<T extends object>(value: boolean | T | undefined): Partial<T> 
 export class Map3DScene {
   private readonly map: SceneMap;
   private readonly trees: TreesLayer | null;
-  private readonly bridges: BridgesLayer | null;
+  /** Raised roads; navigation draws its route on them. */
+  readonly bridges: BridgesLayer | null;
   private readonly laneArrows: LaneArrowsLayer | null;
   private readonly shadows: ShadowsLayer | null;
   private readonly smoothEdges: SmoothEdgesLayer;

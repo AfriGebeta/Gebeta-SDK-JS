@@ -4,10 +4,11 @@ import {
   BRIDGE_PALETTES,
   BRIDGE_VERTEX_BYTES,
   buildBridgeMesh,
+  createRouteMesh,
 } from './bridgeMesh';
 import type { BridgeMesh } from './bridgeMesh';
 import { DEFAULT_BRIDGE_OPTIONS, HALF_WIDTH, shapeBridges } from './bridgeNetwork';
-import type { RoadPiece } from './bridgeNetwork';
+import type { Bridge, RoadPiece } from './bridgeNetwork';
 import {
   LocalFrame,
   createProgram,
@@ -18,6 +19,8 @@ import {
   hexToRgb,
 } from './frame';
 import type { LngLat, SceneFeature, SceneMap, TileId } from './frame';
+import { routeOnBridges } from './routeOnBridges';
+import type { BridgeSpan } from './routeOnBridges';
 import { boundsOf, clipLine, lineLength, overlaps } from './polyline';
 import type { Box, Point } from './polyline';
 import { metersPerPixel, roadWidth } from './roadWidth';
@@ -94,6 +97,7 @@ interface GpuState {
   program: WebGLProgram;
   uniforms: Record<string, WebGLUniformLocation | null>;
   decks: GpuMesh;
+  route: GpuMesh;
 }
 
 interface GpuMesh {
@@ -111,7 +115,9 @@ export class BridgesLayer {
   readonly id = 'gebeta-bridges-3d';
   private gpu: GpuState | null = null;
   private frame: LocalFrame | null = null;
+  private bridges: Bridge[] = [];
   private mesh: BridgeMesh | null = null;
+  private routeMesh: BridgeMesh | null = null;
   private signature = '';
   private stop: (() => void) | null = null;
   private hidden: Array<{ id: string; minzoom: number; maxzoom: number }> = [];
@@ -146,7 +152,31 @@ export class BridgesLayer {
     }
     this.hidden = [];
     this.signature = '';
+    this.bridges = [];
     this.frame = null;
+  }
+
+  /** Changes whenever other bridges are shown: time to call `showRoute` again. */
+  get version(): unknown {
+    return this.frame;
+  }
+
+  /** Paint a route on the decks it runs over. `null` removes it. */
+  showRoute(
+    line: LngLat[] | null,
+    style = { color: '#0a7cff', outlineColor: '#0a50c8', width: 6 }
+  ): BridgeSpan[] {
+    const { frame } = this;
+    const spans =
+      line && frame
+        ? routeOnBridges(
+            this.bridges,
+            line.map(([lng, lat]): Point => [frame.x(lng), frame.y(lat)])
+          )
+        : [];
+    this.routeMesh = createRouteMesh(spans, style);
+    this.map.triggerRepaint();
+    return spans;
   }
 
   /** Rebuild the decks when other bridges came into view. Nothing to do on most moves. */
@@ -193,9 +223,12 @@ export class BridgesLayer {
       }
     );
     const mesh = yield* buildBridgeMesh(shapes, this.theme, this.options);
-    // All at once: frame and mesh belong together.
+    // All at once: frame, shapes and mesh belong together.
     this.signature = signature;
+    this.bridges = shapes;
     this.mesh = mesh;
+    // Its vertices were relative to the old frame.
+    this.routeMesh = createRouteMesh([], { color: '#000000', outlineColor: '#000000', width: 0 });
     this.frame = frame;
     this.map.triggerRepaint();
   }
@@ -210,11 +243,13 @@ export class BridgesLayer {
       },
       onRemove: () => {
         if (!this.gpu) return;
-        const { gl, program, decks } = this.gpu;
+        const { gl, program, decks, route } = this.gpu;
         gl.deleteProgram(program);
-        gl.deleteVertexArray(decks.vao);
-        gl.deleteBuffer(decks.vertices);
-        gl.deleteBuffer(decks.indices);
+        for (const { vao, vertices, indices } of [decks, route]) {
+          gl.deleteVertexArray(vao);
+          gl.deleteBuffer(vertices);
+          gl.deleteBuffer(indices);
+        }
         this.gpu = null;
       },
       render: (_gl: unknown, args: unknown) => this.render(args),
@@ -243,7 +278,8 @@ export class BridgesLayer {
     const { gl, uniforms } = gpu;
     // Once the GPU has a mesh there is no need to keep it.
     if (this.mesh) upload(gl, gpu.decks, this.mesh);
-    this.mesh = null;
+    if (this.routeMesh) upload(gl, gpu.route, this.routeMesh);
+    this.mesh = this.routeMesh = null;
     if (gpu.decks.indexCount) {
       const { white, yellow } = BRIDGE_PALETTES[this.theme];
       gl.useProgram(gpu.program);
@@ -268,6 +304,13 @@ export class BridgesLayer {
       );
       gl.bindVertexArray(gpu.decks.vao);
       gl.drawElements(gl.TRIANGLES, gpu.decks.indexCount, gl.UNSIGNED_INT, 0);
+      if (gpu.route.indexCount && !sun) {
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(-2, -2);
+        gl.bindVertexArray(gpu.route.vao);
+        gl.drawElements(gl.TRIANGLES, gpu.route.indexCount, gl.UNSIGNED_INT, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+      }
     }
     gl.bindVertexArray(null);
   }
@@ -286,6 +329,7 @@ function createGpuState(gl: WebGL2RenderingContext): GpuState {
     program,
     uniforms,
     decks: createGpuMesh(gl, program),
+    route: createGpuMesh(gl, program),
   };
 }
 

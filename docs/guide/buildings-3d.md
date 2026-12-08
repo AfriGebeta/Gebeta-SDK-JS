@@ -1,7 +1,7 @@
 # 3D Map
 
 Render Addis Ababa in 3D: real building heights, trees, raised bridges, lane markings, landmark
-models and sun shadows, in three themes.
+models and sun shadows, in three themes. For driving on it, see [Navigation](./navigation.md).
 
 Heights come from [GlobalBuildingAtlas](https://github.com/zhu-xlab/GlobalBuildingAtlas)
 (TUM, CC BY 4.0), which estimates a height for every footprint from satellite imagery.

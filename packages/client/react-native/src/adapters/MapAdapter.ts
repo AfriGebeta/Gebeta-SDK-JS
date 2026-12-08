@@ -80,6 +80,8 @@ export class MapAdapter implements IMapAdapter {
       zoom: options.zoom,
       ...(options.pitch !== undefined ? { pitch: options.pitch } : {}),
       ...(options.bearing !== undefined ? { bearing: options.bearing } : {}),
+      ...(options.padding !== undefined ? { padding: options.padding } : {}),
+      ...(options.easing !== undefined ? { easing: options.easing } : {}),
       duration: options.duration ?? 500,
     });
     // Optimistically update the cache so a following getCenter/getZoom reflects the target.

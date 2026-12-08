@@ -11292,6 +11292,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "react-example@workspace:apps/react"
   dependencies:
+    "@gebeta/api": "npm:latest"
+    "@gebeta/core": "npm:latest"
     "@gebeta/react": "npm:latest"
     "@types/react": "npm:^19.0.0"
     "@types/react-dom": "npm:^19.0.0"

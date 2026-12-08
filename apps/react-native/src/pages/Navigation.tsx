@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   GebetaMap,
+  NavigationPanel,
   useGebetaMapContextOrNull,
   useDirections,
   useNavigation,
@@ -33,23 +34,20 @@ export default function Navigation({ auth }: { auth: Auth }) {
       {...authProps(auth)}
       center={[38.7685, 9.0161]}
       zoom={13}
+      buildings3D
       style={styles.map}
     >
-      <NavigationPanel auth={auth} />
+      <NavigationDemo auth={auth} />
     </GebetaMap>
   );
 }
 
-function NavigationPanel({ auth }: { auth: Auth }) {
+function NavigationDemo({ auth }: { auth: Auth }) {
   const ctx = useGebetaMapContextOrNull();
   const platform = ctx?.platform ?? null;
   const { directions } = useDirections(authProps(auth));
-  const { navigation, isNavigating, progress, arrived } = useNavigation(
-    authProps(auth),
-    {
-      autoReroute: true,
-    },
-  );
+  const state = useNavigation(authProps(auth), { autoReroute: true });
+  const { navigation, isNavigating, arrived } = state;
 
   const [mode, setMode] = useState<'origin' | 'destination' | null>(null);
   const [origin, setOrigin] = useState<LngLat | null>(null);
@@ -133,8 +131,6 @@ function NavigationPanel({ auth }: { auth: Auth }) {
     navigation.start(route, { userId: `demo-${Date.now()}` }, provider);
   }, [navigation, route]);
 
-  const stopNav = useCallback(() => navigation?.stop(), [navigation]);
-
   const clearAll = useCallback(() => {
     navigation?.stop();
     directions?.clearRoute();
@@ -147,80 +143,41 @@ function NavigationPanel({ auth }: { auth: Auth }) {
     setRoute(null);
   }, [navigation, directions]);
 
+  if (isNavigating) return <NavigationPanel navigation={state} />;
+
   return (
     <View style={styles.panel}>
       <Text style={styles.title}>Navigation</Text>
 
-      {!isNavigating ? (
-        <>
-          <View style={styles.row}>
-            <Btn
-              label="Set Origin"
-              active={mode === 'origin'}
-              onPress={() => setMode(m => (m === 'origin' ? null : 'origin'))}
-            />
-            <Btn
-              label="Set Dest"
-              active={mode === 'destination'}
-              onPress={() =>
-                setMode(m => (m === 'destination' ? null : 'destination'))
-              }
-            />
-          </View>
-          <View style={styles.row}>
-            <Btn
-              label={loading ? 'Routing…' : 'Get Route'}
-              disabled={!origin || !dest || loading}
-              onPress={getRoute}
-            />
-            <Btn label="Start" primary disabled={!route} onPress={startNav} />
-            <Btn label="Clear" onPress={clearAll} />
-          </View>
-          {arrived && <Text style={styles.arrived}>✓ Arrived!</Text>}
-          <Text style={styles.hint}>
-            Set origin & destination, Get Route, then Start to simulate driving.
-          </Text>
-        </>
-      ) : (
-        <>
-          {progress?.currentStep?.instruction && (
-            <Text style={styles.instruction}>
-              {progress.currentStep.instruction}
-            </Text>
-          )}
-          <Text style={styles.meta}>
-            {formatDistance(progress?.remainingDistance)} left ·{' '}
-            {formatDuration(progress?.remainingDuration)}
-          </Text>
-          {progress?.progress != null && (
-            <View style={styles.progressBar}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${Math.min(progress.progress, 100)}%` },
-                ]}
-              />
-            </View>
-          )}
-          <Btn label="Stop" onPress={stopNav} />
-        </>
-      )}
+      <View style={styles.row}>
+        <Btn
+          label="Set Origin"
+          active={mode === 'origin'}
+          onPress={() => setMode(m => (m === 'origin' ? null : 'origin'))}
+        />
+        <Btn
+          label="Set Dest"
+          active={mode === 'destination'}
+          onPress={() =>
+            setMode(m => (m === 'destination' ? null : 'destination'))
+          }
+        />
+      </View>
+      <View style={styles.row}>
+        <Btn
+          label={loading ? 'Routing…' : 'Get Route'}
+          disabled={!origin || !dest || loading}
+          onPress={getRoute}
+        />
+        <Btn label="Start" primary disabled={!route} onPress={startNav} />
+        <Btn label="Clear" onPress={clearAll} />
+      </View>
+      {arrived && <Text style={styles.arrived}>✓ Arrived!</Text>}
+      <Text style={styles.hint}>
+        Set origin & destination, Get Route, then Start to simulate driving.
+      </Text>
     </View>
   );
-}
-
-function formatDistance(meters?: number): string {
-  if (meters == null) return '—';
-  return meters >= 1000
-    ? `${(meters / 1000).toFixed(1)} km`
-    : `${Math.round(meters)} m`;
-}
-
-function formatDuration(duration?: number | string): string {
-  if (duration == null) return '—';
-  if (typeof duration === 'string') return duration;
-  const min = Math.round(duration / 60);
-  return min >= 1 ? `${min} min` : `${Math.round(duration)} s`;
 }
 
 function Btn({
@@ -274,17 +231,8 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 16, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 8 },
-  instruction: { fontSize: 15, fontWeight: '600', color: '#111' },
-  meta: { fontSize: 13, color: '#333' },
   arrived: { fontSize: 14, fontWeight: '700', color: '#2e7d32' },
   hint: { fontSize: 12, color: '#666' },
-  progressBar: {
-    height: 6,
-    backgroundColor: '#eee',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  progressFill: { height: 6, backgroundColor: '#007cbf' },
   btn: {
     flex: 1,
     paddingVertical: 8,
