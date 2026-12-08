@@ -24,7 +24,6 @@
     "changeset": "changeset",
     "version:packages": "changeset version",
     "release": "changeset publish",
-    "demo:3d": "bash scripts/buildings3d/demo.sh",
     "examples:local": "node scripts/switch-deps.mjs --local && yarn install",
     "examples:npm": "node scripts/switch-deps.mjs --npm && yarn install",
     "bundle:audit": "node scripts/bundle-audit.mjs",
