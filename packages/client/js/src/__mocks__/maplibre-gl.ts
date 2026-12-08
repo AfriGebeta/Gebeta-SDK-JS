@@ -37,6 +37,47 @@ export class Map {
     return 10;
   }
 
+  getCenter() {
+    return { lng: 0, lat: 0 };
+  }
+
+  getPixelRatio() {
+    return 2;
+  }
+
+  setPixelRatio(_pixelRatio: number) {}
+
+  getPitch() {
+    return 0;
+  }
+
+  getBearing() {
+    return 0;
+  }
+
+  getPadding() {
+    return { top: 0, bottom: 0, left: 0, right: 0 };
+  }
+
+  setPadding(_padding: unknown) {}
+
+  private readonly canvasContainer = document.createElement('div');
+  getCanvasContainer() {
+    return this.canvasContainer;
+  }
+
+  jumpTo(_options: unknown) {}
+
+  getLayer(_id: string): unknown {
+    return undefined;
+  }
+
+  moveLayer(_id: string, _beforeId?: string) {}
+
+  getLayoutProperty(_layer: string, _name: string): unknown {
+    return undefined;
+  }
+
   easeTo(_options: unknown) {
     //mock impl.
   }
@@ -70,6 +111,14 @@ export class Map {
   addControl(_control: unknown, _position?: string) {}
 
   fitBounds(_bounds: unknown, _options?: unknown) {}
+
+  getPaintProperty(_layer: string, _name: string): unknown {
+    return undefined;
+  }
+
+  isSourceLoaded(_id: string) {
+    return true;
+  }
 
   setPaintProperty(_layer: string, _name: string, _value: unknown) {}
   setLayoutProperty(_layer: string, _name: string, _value: unknown) {}
@@ -105,6 +154,14 @@ export class Marker {
 
   setLngLat(lngLat: unknown) {
     this.lngLat = lngLat;
+    return this;
+  }
+
+  setRotation(_degrees: number) {
+    return this;
+  }
+
+  setOffset(_offset: unknown) {
     return this;
   }
 
@@ -177,6 +234,8 @@ export class LngLat {
 
 export class MercatorCoordinate {}
 
+export const getWorkerCount = () => 1;
+export function setWorkerCount(_count: number) {}
 export function addProtocol(_name: string, _handler: unknown) {}
 export function removeProtocol(_name: string) {}
 
@@ -203,6 +262,8 @@ export default {
   LngLat,
   MercatorCoordinate,
   LngLatBounds,
+  getWorkerCount,
+  setWorkerCount,
   addProtocol,
   removeProtocol,
 };

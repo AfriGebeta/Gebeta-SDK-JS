@@ -20,6 +20,9 @@ import { LocalStorageClientIdStorage } from './adapters/LocalStorageClientIdStor
 import { addMarker, addPopup } from './Markers/helpers';
 import type { GebetaMarkerOptions, GebetaPopupOptions } from './Markers/helpers';
 import type { Marker, Popup } from 'maplibre-gl';
+import type { Map3DScene } from './Map3D';
+import { showGroundFirst } from './Map3D/groundFirst';
+import { multisamplingIsCheap } from './Map3D/multisampling';
 
 /**
  * Main entry point for the Gebeta Maps JavaScript SDK.
@@ -49,6 +52,7 @@ export class GebetaMaps {
   private _geocodingManager: GeocodingManager | null = null;
   private baseStyle: string | object | null = null;
   private buildings3D: API.Map.Types.Buildings3DOptions | null = null;
+  private scene: Map3DScene | null = null;
 
   /**
    * Access geocoding functionality (forward and reverse).
@@ -128,6 +132,7 @@ export class GebetaMaps {
       {},
       clientId
     );
+    this.navigationManager.getBridges = () => this.scene?.bridges ?? null;
   }
 
   /**
@@ -145,11 +150,11 @@ export class GebetaMaps {
    * @param options.navigationControlPosition - Corner for navigation controls (default: 'top-right')
    * @param options.styleUrl - Custom map style URL
    * @param options.buildings3D - Render 3D buildings (`true` or {@link API.Map.Types.Buildings3DOptions}).
+   *   Uses Gebeta's 3D style unless a style is given, with 3D trees, bridges and lane arrows.
    *   Tilts the camera to 60° unless `pitch` is given.
    * @returns The underlying MapLibre GL `Map` instance
    */
   init(options: API.Map.Types.InitOptions): MapLibreMap {
-    const defaultStyleUrl = API.Map.Constants.DEFAULT_STYLE_URL;
     const {
       styleUrl,
       style,
@@ -160,20 +165,28 @@ export class GebetaMaps {
       ...mapOptions
     } = options;
 
-    const resolvedStyle = style || styleUrl || defaultStyleUrl;
     const transformTile = createTileTransform(this.auth, this.clientIdManager?.getId());
-    this.baseStyle = resolvedStyle;
+    this.baseStyle = style || styleUrl || null;
     this.buildings3D = buildings3D ? (buildings3D === true ? {} : buildings3D) : null;
     if (this.buildings3D) {
       mapOptions.pitch ??= API.Map.Constants.BUILDINGS_3D.DEFAULT_PITCH;
-      mapOptions.maxPitch ??= 85;
+      // Flatter views draw tiles up to the horizon and blow up the labels near the camera.
+      mapOptions.maxPitch ??= 70;
+      // Without it every roof edge and kerb crawls while the map moves.
+      mapOptions.antialias ??= multisamplingIsCheap();
+      // Phones with 3 pixels per point would draw twice as many for no visible gain.
+      mapOptions.pixelRatio ??= Math.min(2, window.devicePixelRatio || 1);
+      // MapLibre prepares tiles on a single thread, where they queue behind each other. Only has an
+      // effect before the page's first map.
+      const threads = (navigator.hardwareConcurrency || 4) >= 6 ? 3 : 2;
+      if (maplibre.getWorkerCount() < threads) maplibre.setWorkerCount(threads);
     }
 
     this.map = new maplibre.Map({
       ...mapOptions,
       container,
       // With 3D buildings the style is set below so it can be transformed on load.
-      style: this.buildings3D ? undefined : resolvedStyle,
+      style: this.buildings3D ? undefined : this.currentStyle(),
       attributionControl: false,
       transformRequest: (url: string, _resourceType: string) => {
         if (url.startsWith('https://tiles.gebeta.app')) {
@@ -183,7 +196,20 @@ export class GebetaMaps {
       },
     });
 
+    // React StrictMode and route changes remove a map while the 3D code is still loading.
+    this.map.on('remove', () => {
+      this.buildings3D = null;
+      this.scene = null;
+    });
     this.map.on('styleimagemissing', (...args: unknown[]) => this.addFacadeImage(args[0]));
+    // Phones drop the WebGL context of a backgrounded page. MapLibre 4 comes back with a new
+    // context but the old tiles' dead buffers, so the 3D map reloads its style.
+    this.map.on('webglcontextrestored', () => {
+      if (this.buildings3D) this.applyStyle();
+    });
+    this.map.on('style.load', () => {
+      if (this.buildings3D && this.map) showGroundFirst(this.map);
+    });
     if (this.buildings3D) {
       this.applyStyle();
     }
@@ -228,9 +254,16 @@ export class GebetaMaps {
     this.applyStyle();
   }
 
+  /** The style given to `init()`, or Gebeta's 3D or standard style. */
+  private currentStyle(): string | object {
+    const { BUILDINGS_3D, DEFAULT_STYLE_URL } = API.Map.Constants;
+    return this.baseStyle ?? (this.buildings3D ? BUILDINGS_3D.STYLE_URL : DEFAULT_STYLE_URL);
+  }
+
   private applyStyle(): void {
     const options = this.buildings3D;
-    this.map!.setStyle(this.baseStyle ?? API.Map.Constants.DEFAULT_STYLE_URL, {
+    void this.updateScene(options);
+    this.map!.setStyle(this.currentStyle(), {
       diff: false,
       transformStyle: options
         ? (_previous, next) => applyBuildings3D(next as StyleSpec, options)
@@ -238,12 +271,22 @@ export class GebetaMaps {
     });
   }
 
+  /** Trees, bridges and lane arrows. Loaded on demand, so 2D maps don't pay for them. */
+  private async updateScene(options: API.Map.Types.Buildings3DOptions | null): Promise<void> {
+    this.scene?.destroy();
+    this.scene = null;
+    if (!options) return;
+    const { Map3DScene } = await import('./Map3D');
+    // Options may have changed while the code was loading.
+    if (this.buildings3D === options && this.map) this.scene = new Map3DScene(this.map, options);
+  }
+
   /** Supply the generated glass facade texture the first time a style asks for it. */
   private addFacadeImage(event: unknown): void {
     const id = (event as { id?: string } | undefined)?.id;
     const map = this.map;
     if (!map || !id) return;
-    for (const theme of ['light', 'dark'] as const) {
+    for (const theme of ['modern', 'light', 'dark'] as const) {
       if (id === glassFacadeImageId(theme) && !map.hasImage(id)) {
         map.addImage(id, createGlassFacadeImage(theme), { pixelRatio: 2 });
       }

@@ -154,7 +154,7 @@ describe('GebetaMaps', () => {
       expect(map.options.style).toBeUndefined();
       expect(map.options.pitch).toBe(60);
       const [style, swap] = map.setStyle.mock.calls[0];
-      expect(style).toBe('https://tiles.gebeta.app/styles/standard/style.json');
+      expect(style).toBe('https://tiles.gebeta.app/styles/standard/3d.json');
       const next = swap.transformStyle(undefined, { version: 8, sources: {}, layers: [] });
       expect(next.sources['gebeta-buildings-3d']).toBeDefined();
     });

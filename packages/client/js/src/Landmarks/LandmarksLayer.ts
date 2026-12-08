@@ -17,12 +17,9 @@ import {
 } from 'three';
 import type { MeshStandardMaterial, Object3D, Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { API } from '@gebeta/api';
-import {
-  BUILDINGS_3D_LAYER_IDS,
-  BUILDINGS_3D_SOURCE_ID,
-  LANDMARK_FEATURE_STATE,
-} from '@gebeta/core';
+import { BUILDINGS_3D_LAYER_IDS, BUILDINGS_3D_SOURCE_ID } from '@gebeta/core';
 
 /**
  * A hand-made 3D model placed on the map, the way Mapbox renders landmark towers.
@@ -52,11 +49,27 @@ export interface Landmark {
    * the model, and large towers are often split into several pieces.
    */
   replaceRadius?: number;
+  /**
+   * Outlines `[lng, lat][]` of what the model covers. When given, the buildings touching them are
+   * flattened instead of those within `replaceRadius`.
+   */
+  footprints?: [number, number][][];
+  /**
+   * Ids of exactly the buildings the model replaces. Best: they are known before any tile loads, so
+   * the model never overlaps them. Gebeta's own list has them.
+   */
+  buildings?: Array<string | number>;
 }
 
 export interface LandmarksLayerOptions {
   /** Landmarks to load immediately */
   landmarks?: Landmark[];
+  /**
+   * URL of a JSON list of landmarks, such as Gebeta's own (`API.Map.Constants.BUILDINGS_3D.MODELS_URL`).
+   * Model URLs in it are relative to the list. Each model is downloaded the first time the camera
+   * comes near it.
+   */
+  modelsUrl?: string;
   /** Custom layer id (default: 'gebeta-landmarks') */
   layerId?: string;
   /**
@@ -84,12 +97,13 @@ const LIGHTING = {
     glow: { color: 0x000000, intensity: 0 },
   },
   night: {
-    sun: { color: 0x9fb4e0, intensity: 0.35 },
-    hemisphere: { sky: 0x34466a, ground: 0x151d2c, intensity: 0.35 },
-    sky: { zenith: 0x0b1222, horizon: 0x2c3d60, ground: 0x151d2c },
-    reflections: 0.7,
-    // Lit interiors behind the curtain wall, like towers at night.
-    glow: { color: 0x9cc2ff, intensity: 0.2 },
+    // Dusk, not midnight: the models keep their own colors, a little cooler and dimmer than by day.
+    sun: { color: 0xffe9cf, intensity: 1.25 },
+    hemisphere: { sky: 0xc3d3f5, ground: 0x4a5878, intensity: 0.75 },
+    sky: { zenith: 0x4f6fae, horizon: 0xa9bbdc, ground: 0x566483 },
+    reflections: 0.6,
+    // Lit interiors behind the curtain wall.
+    glow: { color: 0x9cc2ff, intensity: 0.08 },
   },
 } as const;
 
@@ -103,7 +117,10 @@ interface LandmarkMap {
     | undefined;
   getSource(id: string): unknown;
   getCanvas(): HTMLCanvasElement;
-  isStyleLoaded(): boolean | void;
+  getCenter(): { lng: number; lat: number };
+  getZoom(): number;
+  isSourceLoaded(id: string): boolean;
+  areTilesLoaded(): boolean;
   on(event: string, listener: () => void): unknown;
   off(event: string, listener: () => void): unknown;
   triggerRepaint(): void;
@@ -111,22 +128,31 @@ interface LandmarkMap {
     sourceId: string,
     options: { sourceLayer: string }
   ): Array<{ id?: string | number; geometry: { type: string; coordinates: unknown } }>;
-  setFeatureState(
-    feature: { source: string; sourceLayer: string; id: string | number },
-    state: Record<string, unknown>
-  ): void;
+  getFilter(layerId: string): unknown;
+  setFilter(layerId: string, filter: unknown): unknown;
 }
 
 interface Placed {
   landmark: Landmark;
   group: Group;
-  /** Extruded buildings hidden for this landmark */
+  /** Extruded buildings it replaces */
   buildingIds: Set<string | number>;
 }
 
 const EARTH_CIRCUMFERENCE = 40075016.686;
 const METERS_PER_DEGREE_LAT = 110574;
 const DEFAULT_REPLACE_RADIUS = 25;
+/** Landmarks from a list are loaded and drawn from this zoom, within this many meters. */
+const MIN_ZOOM = 14.5;
+const LOAD_DISTANCE = 3000;
+const RISE_MS = 450;
+/** Show a model after this long even if tiles are still loading. */
+const REVEAL_TIMEOUT_MS = 4000;
+const EXTRUSIONS = [
+  BUILDINGS_3D_LAYER_IDS.walls,
+  BUILDINGS_3D_LAYER_IDS.glass,
+  BUILDINGS_3D_LAYER_IDS.roof,
+];
 
 function toMercator([lng, lat]: [number, number]): { x: number; y: number } {
   const sin = Math.sin((lat * Math.PI) / 180);
@@ -151,7 +177,10 @@ function metersToMercator(lat: number): number {
  * import { LandmarksLayer } from '@gebeta/js/landmarks';
  *
  * const map = sdk.init({ container: 'map', buildings3D: true });
- * const landmarks = new LandmarksLayer(map, {
+ * // Gebeta's landmarks
+ * new LandmarksLayer(map, { modelsUrl: API.Map.Constants.BUILDINGS_3D.MODELS_URL });
+ * // your own
+ * new LandmarksLayer(map, {
  *   landmarks: [{ id: 'cbe-hq', url: '/models/cbe-hq.glb', lngLat: [38.75426, 9.01655] }],
  * });
  * ```
@@ -159,16 +188,21 @@ function metersToMercator(lat: number): number {
 export class LandmarksLayer {
   readonly id: string;
   private readonly map: LandmarkMap;
-  private readonly loader = new GLTFLoader();
+  private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  /** Listed landmarks that have not been near the camera yet */
+  private waiting: Landmark[] = [];
   private readonly placed = new Map<string, Placed>();
   private readonly scene = new Scene();
   private readonly camera = new Camera();
   private renderer: WebGLRenderer | null = null;
   private origin: { x: number; y: number; scale: number } | null = null;
   private destroyed = false;
+  /** The building layers' own filters */
+  private readonly filters = new Map<string, unknown>();
+  private applied = '';
   private readonly sun = new DirectionalLight();
   private readonly hemisphere = new HemisphereLight();
-  private readonly environments: Partial<Record<'day' | 'night', Texture>> = {};
+  private environments: Partial<Record<'day' | 'night', Texture>> = {};
   private readonly occludeLabels: boolean;
   private lighting: LandmarkLighting;
   private timeOfDay: 'day' | 'night' = 'day';
@@ -183,38 +217,123 @@ export class LandmarksLayer {
     this.scene.add(this.sun, this.hemisphere);
 
     this.map.on('style.load', this.onStyleLoad);
-    this.map.on('idle', this.hideReplacedBuildings);
-    if (this.map.isStyleLoaded()) this.attach();
+    this.map.on('idle', this.findReplacedBuildings);
+    this.map.on('moveend', this.loadNearby);
+    this.map.on('webglcontextrestored', this.dropRenderer);
+    // Not isStyleLoaded(): that is false while tiles load, and `style.load` may already have fired.
+    if (this.map.getStyle()?.layers) this.attach();
 
     options.landmarks?.forEach(landmark => void this.add(landmark));
+    if (options.modelsUrl) {
+      this.load(options.modelsUrl).catch(error => console.warn('[Gebeta] landmarks:', error));
+    }
   }
+
+  /** Add the landmarks of a JSON list. Their models are downloaded when the camera comes near. */
+  async load(modelsUrl: string): Promise<void> {
+    const base = new URL(modelsUrl, window.location.href);
+    const response = await fetch(base.href);
+    if (!response.ok) throw new Error(`${base.href} returned ${response.status}`);
+    const list: Landmark[] = await response.json();
+    if (this.destroyed) return;
+    this.waiting.push(...list.map(item => ({ ...item, url: new URL(item.url, base).href })));
+    this.loadNearby();
+  }
+
+  private loadNearby = (): void => {
+    if (this.waiting.length === 0 || this.map.getZoom() < MIN_ZOOM) return;
+    const { lng, lat } = this.map.getCenter();
+    const isNear = (landmark: Landmark) =>
+      metersBetween(landmark.lngLat, [lng, lat]) < LOAD_DISTANCE;
+    const near = this.waiting.filter(isNear);
+    this.waiting = this.waiting.filter(landmark => !near.includes(landmark));
+    if (near.length === 0) return;
+    // Together, so the building tiles are filtered once.
+    void Promise.all(
+      near.map(landmark =>
+        this.create(landmark).catch(error => {
+          console.warn(`[Gebeta] landmark ${landmark.id}:`, error);
+          return null;
+        })
+      )
+    ).then(placed => this.reveal(placed.filter(item => item !== null)));
+  };
 
   /** Load a landmark model and place it. Resolves once the model is on the map. */
   async add(landmark: Landmark): Promise<void> {
+    const placed = await this.create(landmark);
+    if (placed) await this.reveal([placed]);
+  }
+
+  /** Load a model, still invisible. */
+  private async create(landmark: Landmark): Promise<Placed | null> {
     this.remove(landmark.id);
     this.origin ??= this.createOrigin(landmark.lngLat);
 
     const gltf = await this.loader.loadAsync(landmark.url);
-    if (this.destroyed) return;
+    if (this.destroyed) return null;
 
     const group = new Group();
+    group.visible = false;
     group.add(gltf.scene);
     this.position(group, landmark);
     this.scene.add(group);
-    this.placed.set(landmark.id, { landmark, group, buildingIds: new Set() });
+    const placed = { landmark, group, buildingIds: new Set(landmark.buildings) };
+    this.placed.set(landmark.id, placed);
     this.applyGlow(group);
-    this.hideReplacedBuildings();
-    this.map.triggerRepaint();
+    return placed;
+  }
+
+  /** Swap buildings for models: the models rise once the map under them is there. */
+  private async reveal(placed: Placed[]): Promise<void> {
+    if (this.destroyed || placed.length === 0) return;
+    this.findReplacedBuildings();
+    this.applyFilters();
+    await this.tilesLoaded();
+    if (this.destroyed) return;
+    this.rise(placed.map(({ group, landmark }) => ({ group, scale: landmark.scale ?? 1 })));
+  }
+
+  private rise(models: Array<{ group: Group; scale: number }>): void {
+    const start = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / RISE_MS);
+      for (const { group, scale } of models) {
+        group.visible = true;
+        group.scale.y = scale * Math.max(0.01, 1 - (1 - t) ** 3);
+      }
+      if (t === 1 || this.destroyed) this.map.off('render', step);
+      this.map.triggerRepaint();
+    };
+    this.map.on('render', step);
+    step();
+  }
+
+  private tilesLoaded(): Promise<void> {
+    return new Promise(resolve => {
+      const done = () => {
+        clearTimeout(timer);
+        this.map.off('render', check);
+        resolve();
+      };
+      const check = () => {
+        if (this.map.areTilesLoaded()) done();
+      };
+      const timer = setTimeout(done, REVEAL_TIMEOUT_MS);
+      this.map.on('render', check);
+      this.map.triggerRepaint();
+    });
   }
 
   /** Remove a landmark and restore the building it replaced. */
   remove(id: string): void {
+    this.waiting = this.waiting.filter(landmark => landmark.id !== id);
     const placed = this.placed.get(id);
     if (!placed) return;
     this.scene.remove(placed.group);
     disposeObject(placed.group);
-    placed.buildingIds.forEach(id => this.setBuildingHidden(id, false));
     this.placed.delete(id);
+    this.applyFilters();
     this.map.triggerRepaint();
   }
 
@@ -229,12 +348,22 @@ export class LandmarksLayer {
     this.destroyed = true;
     [...this.placed.keys()].forEach(id => this.remove(id));
     this.map.off('style.load', this.onStyleLoad);
-    this.map.off('idle', this.hideReplacedBuildings);
+    this.map.off('idle', this.findReplacedBuildings);
+    this.map.off('moveend', this.loadNearby);
+    this.map.off('webglcontextrestored', this.dropRenderer);
+    this.waiting = [];
     if (this.map.getLayer(this.id)) this.map.removeLayer(this.id);
     Object.values(this.environments).forEach(texture => texture?.dispose());
     this.renderer?.dispose();
     this.renderer = null;
   }
+
+  /** Everything on the GPU is gone; the next `style.load` creates a new renderer. */
+  private dropRenderer = (): void => {
+    this.renderer?.dispose();
+    this.renderer = null;
+    this.environments = {};
+  };
 
   private createOrigin(lngLat: [number, number]) {
     const { x, y } = toMercator(lngLat);
@@ -252,11 +381,12 @@ export class LandmarksLayer {
     group.scale.setScalar(landmark.scale ?? 1);
   }
 
-  /** setStyle() drops custom layers and feature state; put both back. */
+  /** setStyle() drops custom layers and filters; put both back before any tile is drawn. */
   private onStyleLoad = (): void => {
-    this.placed.forEach(placed => placed.buildingIds.clear());
+    this.filters.clear();
+    this.applied = '';
     this.attach();
-    this.hideReplacedBuildings();
+    this.applyFilters();
   };
 
   private attach(): void {
@@ -353,6 +483,7 @@ export class LandmarksLayer {
       },
       render: (_gl: WebGLRenderingContext, matrix: number[]) => {
         if (!this.renderer || !this.origin || this.placed.size === 0) return;
+        if (this.map.getZoom() < MIN_ZOOM) return;
         const { x, y, scale } = this.origin;
         const local = new Matrix4()
           .makeTranslation(x, y, 0)
@@ -366,41 +497,50 @@ export class LandmarksLayer {
   }
 
   /**
-   * Flatten the extruded buildings under each landmark. Runs on every `idle` because tiles,
-   * and with them more pieces of a footprint, keep arriving as the camera moves.
+   * For landmarks that don't list their buildings, look for them in the loaded tiles. Runs on every
+   * `idle` because more pieces of a footprint keep arriving as the camera moves.
    */
-  private hideReplacedBuildings = (): void => {
-    const active = [...this.placed.values()].filter(p => p.landmark.replaceBuilding !== false);
+  private findReplacedBuildings = (): void => {
+    const active = [...this.placed.values()].filter(
+      ({ landmark }) => landmark.replaceBuilding !== false && !landmark.buildings
+    );
     if (active.length === 0 || !this.map.getSource(BUILDINGS_3D_SOURCE_ID)) return;
 
     const features = this.map.querySourceFeatures(BUILDINGS_3D_SOURCE_ID, {
       sourceLayer: API.Map.Constants.BUILDINGS_3D.SOURCE_LAYER,
     });
-    for (const placed of active) {
-      const { lngLat, replaceRadius = DEFAULT_REPLACE_RADIUS } = placed.landmark;
-      for (const feature of features) {
-        if (feature.id == null || placed.buildingIds.has(feature.id)) continue;
-        if (
-          containsPoint(feature.geometry, lngLat) ||
-          distanceToCenter(feature.geometry, lngLat) <= replaceRadius
-        ) {
-          placed.buildingIds.add(feature.id);
-          this.setBuildingHidden(feature.id, true);
-        }
+    for (const { landmark, buildingIds } of active) {
+      const { lngLat, footprints, replaceRadius = DEFAULT_REPLACE_RADIUS } = landmark;
+      for (const { id, geometry } of features) {
+        if (id == null || buildingIds.has(id)) continue;
+        const replaced = footprints
+          ? footprints.some(ring => touches(geometry, ring))
+          : containsPoint(geometry, lngLat) || distanceToCenter(geometry, lngLat) <= replaceRadius;
+        if (replaced) buildingIds.add(id);
       }
     }
+    this.applyFilters();
   };
 
-  private setBuildingHidden(id: string | number, hidden: boolean): void {
-    if (!this.map.getSource(BUILDINGS_3D_SOURCE_ID)) return;
-    this.map.setFeatureState(
-      {
-        source: BUILDINGS_3D_SOURCE_ID,
-        sourceLayer: API.Map.Constants.BUILDINGS_3D.SOURCE_LAYER,
-        id,
-      },
-      { [LANDMARK_FEATURE_STATE]: hidden }
+  /**
+   * Leave the replaced buildings out of the 3D layers.
+   * @returns Whether anything changed, and with it the tiles have to be laid out again.
+   */
+  private applyFilters(): boolean {
+    const ids = [...this.placed.values()].flatMap(({ landmark, buildingIds }) =>
+      landmark.replaceBuilding === false ? [] : [...buildingIds]
     );
+    const key = ids.join();
+    if (key === this.applied) return false;
+    this.applied = key;
+    for (const layerId of EXTRUSIONS) {
+      if (!this.map.getLayer(layerId)) continue;
+      if (!this.filters.has(layerId)) this.filters.set(layerId, this.map.getFilter(layerId));
+      const own = this.filters.get(layerId);
+      const keep = ['!', ['in', ['id'], ['literal', ids]]];
+      this.map.setFilter(layerId, ids.length === 0 ? own : own ? ['all', own, keep] : keep);
+    }
+    return true;
   }
 }
 
@@ -436,6 +576,23 @@ function outerRings(geometry: { type: string; coordinates: unknown }): number[][
   return [];
 }
 
+function metersBetween(a: [number, number], b: [number, number]): number {
+  const metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((b[1] * Math.PI) / 180);
+  return Math.hypot((a[0] - b[0]) * metersPerDegreeLng, (a[1] - b[1]) * METERS_PER_DEGREE_LAT);
+}
+
+/** Does a building reach into an outline, or the outline into the building? */
+function touches(
+  geometry: { type: string; coordinates: unknown },
+  ring: [number, number][]
+): boolean {
+  const outline = { type: 'Polygon', coordinates: [ring] };
+  return (
+    outerRings(geometry).some(outer => outer.some(p => containsPoint(outline, [p[0], p[1]]))) ||
+    ring.some(p => containsPoint(geometry, p))
+  );
+}
+
 /** Meters from `point` to the bounding-box center of a footprint's outer rings. */
 function distanceToCenter(
   geometry: { type: string; coordinates: unknown },
@@ -447,8 +604,7 @@ function distanceToCenter(
   const ys = coords.map(c => c[1]);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
   const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((py * Math.PI) / 180);
-  return Math.hypot((cx - px) * metersPerDegreeLng, (cy - py) * METERS_PER_DEGREE_LAT);
+  return metersBetween([cx, cy], [px, py]);
 }
 
 function containsPoint(
