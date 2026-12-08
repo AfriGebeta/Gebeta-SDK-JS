@@ -5,8 +5,9 @@ export {
   glassFilter,
   BUILDINGS_3D_SOURCE_ID,
   BUILDINGS_3D_LAYER_IDS,
+  NATURE_3D_SOURCE_ID,
+  NATURE_3D_LAYER_IDS,
   GLASS_MIN_HEIGHT,
-  LANDMARK_FEATURE_STATE,
 } from './applyBuildings3D';
 export type { StyleSpec, StyleLayer, ResolvedBuildings3DOptions } from './applyBuildings3D';
 export { createGlassFacadeImage } from './facade';

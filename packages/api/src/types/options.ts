@@ -217,6 +217,46 @@ export interface NavigationStartOptions {
   useRemoteFeed?: boolean;
   /** Custom location provider (overrides default browser/device GPS) */
   locationProvider?: ILocationProvider;
+  /**
+   * Report the position to Gebeta's tracking service (default: true). `false` only follows the
+   * route on this device, for simulations and private trips.
+   */
+  tracking?: boolean;
+  /**
+   * How navigation looks (default: a tilted 3D view that glides along the route). `false` shows a
+   * plain dot and draws no route.
+   */
+  view?: NavigationViewOptions | false;
+}
+
+/** Look of turn-by-turn navigation. Every value is optional. */
+export interface NavigationViewOptions {
+  /** Camera tilt in degrees (default: 66) */
+  pitch?: number;
+  /**
+   * Camera zoom (default: 18.7). It moves out a little at speed and in before a turn; see
+   * `dynamicZoom`.
+   */
+  zoom?: number;
+  /** Adapt the zoom to speed and turns (default: true) */
+  dynamicZoom?: boolean;
+  /**
+   * Where the vehicle is on the screen, from 0 (top) to 1 (bottom) (default: 0.72). Lower on the
+   * screen shows more of the road ahead. Web only.
+   */
+  vehiclePosition?: number;
+  /** Route and vehicle color (default: '#0a7cff') */
+  color?: string;
+  /** Edge of the route (default: '#0a50c8') */
+  outlineColor?: string;
+  /** The part already driven (default: '#0d4ea3') */
+  passedColor?: string;
+  /** Route width multiplier (default: 1) */
+  routeWidth?: number;
+  /** Flag with the street name at the next turn (default: true). Web only. */
+  turnFlag?: boolean;
+  /** Keep showing shops, restaurants and other places while driving (default: false). Web only. */
+  pointsOfInterest?: boolean;
 }
 
 /**
@@ -280,8 +320,13 @@ export interface HttpTrackingManagerOptions {
   clientId?: string;
 }
 
-/** Color theme for 3D buildings. `dark` also recolors the base map. */
-export type Buildings3DTheme = 'light' | 'dark';
+/**
+ * Look of the 3D map.
+ * - `modern`: dark asphalt with lane markings, bright greens, warm pastel buildings
+ * - `light`: Gebeta's blue-grey daytime colors
+ * - `dark`: the city at dusk, slate ground and teal parks
+ */
+export type Buildings3DTheme = 'modern' | 'light' | 'dark';
 
 /**
  * Rule for which buildings render as glass. Each building has `height` (meters) and, when the
@@ -311,7 +356,7 @@ export interface GlassRule {
  * Options for 3D buildings.
  */
 export interface Buildings3DOptions {
-  /** Color theme (default: 'light') */
+  /** Look of the map (default: 'modern') */
   theme?: Buildings3DTheme;
   /** Vector tile URL template for the 3D buildings tileset (default: Gebeta-hosted Addis Ababa tiles) */
   tilesUrl?: string;
@@ -324,7 +369,10 @@ export interface Buildings3DOptions {
    * `false` renders every building as plain walls.
    */
   glass?: GlassRule | false;
-  /** Textured curtain-wall facades on glass buildings; `false` uses a flat glass color (default: true) */
+  /**
+   * Textured curtain-wall facades on glass buildings (default: false, a plain glass color). The
+   * texture shimmers on distant towers.
+   */
   glassFacades?: boolean;
   /** Add a sky and horizon fog when the camera is tilted (default: true) */
   sky?: boolean;
@@ -333,6 +381,94 @@ export interface Buildings3DOptions {
    * (default: true). Low-rise buildings always stay under labels.
    */
   occludeLabels?: boolean;
+  /**
+   * 3D trees (default: true). They show where trees stand and how dense they are, not every
+   * single one. Lower `maxTrees` for low-end phones. Web only: native maps show flat crowns.
+   */
+  trees?: boolean | Trees3DOptions;
+  /** Bridges and flyovers as raised decks with ramps and piers (default: true). Web only. */
+  bridges?: boolean | Bridges3DOptions;
+  /** Soft sun shadows of buildings, trees and bridges (default: true). Web only: native maps show simple ones. */
+  shadows?: boolean | Shadows3DOptions;
+  /** Arrows painted on the lanes of one-way roads and before turns (default: true). Web only. */
+  laneArrows?: boolean | LaneArrowsOptions;
+  /** Lane and centre lines painted on the roads (default: true; the `light` theme has none). */
+  laneLines?: boolean | LaneLinesOptions;
+  /**
+   * On devices that can't keep up, draw fewer pixels while the map moves and all of them when it
+   * rests (default: true). Web only.
+   */
+  adaptiveResolution?: boolean;
+  /** Names and icons of places and streets. */
+  labels?: Labels3DOptions;
+}
+
+/** 3D trees. Colors are `#rrggbb` and default to the theme's. */
+export interface Trees3DOptions {
+  /** Most trees drawn at once (default: 12000) */
+  maxTrees?: number;
+  /** Size multiplier (default: 1) */
+  scale?: number;
+  /** Clumps of flat facets instead of round crowns (default: only with the `dark` theme) */
+  faceted?: boolean;
+  /** Sunlit side of the crown */
+  color?: string;
+  /** Shaded side of the crown */
+  shadeColor?: string;
+  trunkColor?: string;
+}
+
+/** 3D bridges. Colors are `#rrggbb` and default to the theme's. */
+export interface Bridges3DOptions {
+  /** Height of raised decks in meters (default: 6) */
+  height?: number;
+  /** Meters a ramp takes to reach that height (default: 50) */
+  rampLength?: number;
+  /** Walls along the edges of the deck (default: true) */
+  parapets?: boolean;
+  /** Columns under the deck (default: true) */
+  piers?: boolean;
+  /** Lane lines on the deck (default: true) */
+  laneLines?: boolean;
+  /** Road surface */
+  roadColor?: string;
+  /** Deck edges, parapets and columns */
+  structureColor?: string;
+}
+
+/** Sun shadows on the ground. */
+export interface Shadows3DOptions {
+  /** `#rrggbb` (default: the theme's) */
+  color?: string;
+  /** 0 to 1 (default: the theme's) */
+  opacity?: number;
+}
+
+/** Arrows painted on the lanes. */
+export interface LaneArrowsOptions {
+  /** `#rrggbb` (default: white, dimmer with the `dark` theme) */
+  color?: string;
+  /** 0 to 1 (default: 0.95) */
+  opacity?: number;
+  /** Straight arrows along one-way roads (default: true) */
+  straight?: boolean;
+  /** Turn arrows before junctions (default: true) */
+  turns?: boolean;
+  /** Meters between straight arrows (default: 120) */
+  spacing?: number;
+}
+
+/** Lines painted on the roads. Colors are any CSS color and default to the theme's. */
+export interface LaneLinesOptions {
+  color?: string;
+  centerColor?: string;
+}
+
+export interface Labels3DOptions {
+  /** Size multiplier for places and their icons (default: 1) */
+  scale?: number;
+  /** Show shops, hotels and other places (default: true) */
+  pointsOfInterest?: boolean;
 }
 
 /**

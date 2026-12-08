@@ -130,6 +130,9 @@ function transformValhallaResponse(
       return {
         type: maneuver.type,
         instruction: maneuver.instruction,
+        ...(Array.isArray(maneuver.street_names)
+          ? { street_names: maneuver.street_names as string[] }
+          : {}),
         verbal_pre_transition_instruction: maneuver.verbal_pre_transition_instruction,
         verbal_post_transition_instruction: maneuver.verbal_post_transition_instruction,
         bearing_after: maneuver.bearing_after,

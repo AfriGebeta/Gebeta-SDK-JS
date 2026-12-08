@@ -33,6 +33,8 @@ export interface RouteData {
 export interface RouteInstruction {
   /** Maneuver type (Valhalla maneuver type code) */
   type?: number;
+  /** Names of the street after the maneuver */
+  street_names?: string[];
   /** Text instruction (e.g., "Turn right onto Main St") */
   instruction?: string;
   /** Verbal instruction before the maneuver */
