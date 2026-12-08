@@ -17,12 +17,13 @@ uniform sampler2D u_before; // the map before labels and towers
 uniform bool u_towers;
 uniform vec2 u_texel;
 out vec4 color;
-float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-vec3 at(vec2 offset) { return texture(u_image, v_uv + offset * u_texel).rgb; }
+// The sky is transparent: colors are blended with their alpha, or it would count as black.
+float luma(vec4 c) { return dot(c.rgb, vec3(0.299, 0.587, 0.114)); }
+vec4 at(vec2 offset) { return texture(u_image, v_uv + offset * u_texel); }
 void main() {
-  vec3 middle = at(vec2(0.0));
+  vec4 middle = at(vec2(0.0));
   float m = luma(middle);
-  if (u_towers && distance(middle, texture(u_before, v_uv).rgb) < 0.02) discard;
+  if (u_towers && distance(middle, texture(u_before, v_uv)) < 0.02) discard;
   float nw = luma(at(vec2(-1.0, -1.0))), ne = luma(at(vec2(1.0, -1.0)));
   float sw = luma(at(vec2(-1.0, 1.0))), se = luma(at(vec2(1.0, 1.0)));
   float low = min(m, min(min(nw, ne), min(sw, se)));
@@ -36,10 +37,10 @@ void main() {
   vec2 dir = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
   float reduce = max((nw + ne + sw + se) * 0.03125, 0.0078125);
   dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), -8.0, 8.0);
-  vec3 a = 0.5 * (at(dir * (1.0 / 3.0 - 0.5)) + at(dir * (2.0 / 3.0 - 0.5)));
-  vec3 b = a * 0.5 + 0.25 * (at(dir * -0.5) + at(dir * 0.5));
+  vec4 a = 0.5 * (at(dir * (1.0 / 3.0 - 0.5)) + at(dir * (2.0 / 3.0 - 0.5)));
+  vec4 b = a * 0.5 + 0.25 * (at(dir * -0.5) + at(dir * 0.5));
   float l = luma(b);
-  color = vec4(l < low || l > high ? a : b, 1.0);
+  color = l < low || l > high ? a : b;
 }`;
 
 interface GpuState {
