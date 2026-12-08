@@ -179,6 +179,9 @@ center. The 3D building under each model is left out automatically, models and b
 occlude each other correctly, and landmarks survive `setBuildings3D()` theme switches.
 See [Landmark models](./landmark-models.md) for the full model spec.
 
+Parts thinner than about a meter (fins, railings) flicker from afar. Give them a material named
+`detail` and they are drawn only from close by.
+
 In React, import it from `@gebeta/react/landmarks`.
 
 Landmarks switch to dusk lighting (their own colors, a little cooler and dimmer) when the map is dark, for example after `setBuildings3D({ theme: 'dark' })`. Force it with

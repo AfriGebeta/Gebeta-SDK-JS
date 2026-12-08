@@ -135,6 +135,8 @@ interface LandmarkMap {
 interface Placed {
   landmark: Landmark;
   group: Group;
+  /** Fine parts, hidden from afar */
+  details: Object3D[];
   /** Extruded buildings it replaces */
   buildingIds: Set<string | number>;
 }
@@ -145,6 +147,9 @@ const DEFAULT_REPLACE_RADIUS = 25;
 /** Landmarks from a list are loaded and drawn from this zoom, within this many meters. */
 const MIN_ZOOM = 14.5;
 const LOAD_DISTANCE = 3000;
+/** Parts thinner than a pixel flicker. Those with a material named `detail` show from this zoom. */
+const DETAIL_ZOOM = 17.4;
+const DETAIL_MATERIAL = 'detail';
 const RISE_MS = 450;
 /** Show a model after this long even if tiles are still loading. */
 const REVEAL_TIMEOUT_MS = 4000;
@@ -279,7 +284,14 @@ export class LandmarksLayer {
     group.add(gltf.scene);
     this.position(group, landmark);
     this.scene.add(group);
-    const placed = { landmark, group, buildingIds: new Set(landmark.buildings) };
+    const details: Object3D[] = [];
+    group.traverse(node => {
+      const { material } = node as Mesh;
+      if (material && !Array.isArray(material) && material.name === DETAIL_MATERIAL) {
+        details.push(node);
+      }
+    });
+    const placed = { landmark, group, details, buildingIds: new Set(landmark.buildings) };
     this.placed.set(landmark.id, placed);
     this.applyGlow(group);
     return placed;
@@ -457,6 +469,10 @@ export class LandmarksLayer {
     return layers.find(layer => (layer as { type?: string }).type === 'symbol')?.id;
   }
 
+  private showDetails(visible: boolean): void {
+    this.placed.forEach(({ details }) => details.forEach(mesh => (mesh.visible = visible)));
+  }
+
   private customLayer() {
     return {
       id: this.id,
@@ -485,6 +501,7 @@ export class LandmarksLayer {
       render: (_gl: WebGLRenderingContext, matrix: number[]) => {
         if (!this.renderer || !this.origin || this.placed.size === 0) return;
         if (this.map.getZoom() < MIN_ZOOM) return;
+        this.showDetails(this.map.getZoom() >= DETAIL_ZOOM);
         const { x, y, scale } = this.origin;
         const local = new Matrix4()
           .makeTranslation(x, y, 0)
