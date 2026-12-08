@@ -33,8 +33,7 @@ export const MAP_STYLES: Record<MapStyle, { url: string; imageUrl: string; label
 export const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
 
 /**
- * 3D buildings tileset. Heights come from GlobalBuildingAtlas (TUM, CC BY 4.0),
- * cut to Addis Ababa by `scripts/buildings3d`.
+ * 3D buildings tileset of Addis Ababa. Heights come from GlobalBuildingAtlas (TUM, CC BY 4.0).
  */
 export const BUILDINGS_3D = {
   /** The 3D map style: buildings, lawns and trees included. Used when no other style is set. */

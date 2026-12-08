@@ -74,7 +74,6 @@ export namespace API {
   export namespace Navigation {
     export namespace Types {
       export type StartOptions = NavigationModule.Navigation.Types.StartOptions;
-      export type ViewOptions = NavigationModule.Navigation.Types.ViewOptions;
       export type ManagerOptions = NavigationModule.Navigation.Types.ManagerOptions;
     }
     export namespace Events {

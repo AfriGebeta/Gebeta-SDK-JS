@@ -40,12 +40,6 @@ const examples = [
     description:
       'Addis Ababa in 3D: buildings, trees, bridges, landmarks and shadows, in three themes.',
   },
-  {
-    route: '/navigation-3d',
-    title: '3D Navigation',
-    import: "import { GebetaMap, NavigationPanel, useNavigation } from '@gebeta/react'",
-    description: 'A simulated drive through Addis Ababa, seen from behind the vehicle.',
-  },
 ];
 
 export default function Home() {

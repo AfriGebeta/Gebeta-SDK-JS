@@ -1,7 +1,7 @@
 # 3D Map
 
 Render Addis Ababa in 3D: real building heights, trees, raised bridges, lane markings, landmark
-models and sun shadows, in three themes. For driving on it, see [Navigation](./navigation.md).
+models and sun shadows, in three themes.
 
 Heights come from [GlobalBuildingAtlas](https://github.com/zhu-xlab/GlobalBuildingAtlas)
 (TUM, CC BY 4.0), which estimates a height for every footprint from satellite imagery.
@@ -138,12 +138,6 @@ import { GebetaMap } from '@gebeta/react-native';
 
 On native, trees are flat round crowns, bridges and roads stay flat, shadows are simple, and the sky
 is not drawn. The options marked "Web only" in the types have no effect there.
-
-## Data
-
-The tileset is built by `scripts/buildings3d/build_tiles.py`, which downloads only the Addis
-Ababa part of GlobalBuildingAtlas and tiles it with tippecanoe. See
-`scripts/buildings3d/README.md` to rebuild it or extend the coverage.
 
 ## Landmark models
 

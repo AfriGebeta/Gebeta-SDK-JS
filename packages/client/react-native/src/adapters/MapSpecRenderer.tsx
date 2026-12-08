@@ -89,8 +89,6 @@ function renderLayer(sourceId: string, layer: LayerSpec): ReactElement | null {
       // but TS can't prove that from `string`, so narrow via cast.
       type={layer.type as 'line' | 'fill' | 'circle' | 'symbol'}
       source={sourceId}
-      {...(layer.beforeId ? { beforeId: layer.beforeId } : {})}
-      {...(layer.filter ? { filter: layer.filter as never } : {})}
       style={layerStyleToRN(layer)}
     />
   );

@@ -3,7 +3,6 @@ import { HALF_WIDTH } from './bridgeNetwork';
 import type { Bridge, DeckRow } from './bridgeNetwork';
 import { hexToRgb } from './frame';
 import { boundsOf, distance, distanceToLine, offset, overlaps } from './polyline';
-import type { BridgeSpan } from './routeOnBridges';
 import type { Point } from './polyline';
 
 type Rgb = [number, number, number];
@@ -203,26 +202,6 @@ const smoothstep = (t: number): number => {
   const x = Math.max(0, Math.min(1, t));
   return x * x * (3 - 2 * x);
 };
-
-/** A route painted on the decks: a ribbon with darker edges. */
-export function createRouteMesh(
-  spans: BridgeSpan[],
-  style: { color: string; outlineColor: string; width: number }
-): BridgeMesh {
-  const mesh = new MeshBuilder();
-  const [color, edge] = [hexToRgb(style.color), hexToRgb(style.outlineColor)];
-  const half = style.width / 2;
-  for (const { rows } of spans) {
-    for (let i = 0; i < rows.length - 1; i++) {
-      const strip = (from: number, to: number, fill: Rgb) =>
-        mesh.strip(rows[i], rows[i + 1], [from, 0.05, 0.05], [to, 0.05, 0.05], fill, fill);
-      strip(-half, -half * 0.84, edge);
-      strip(-half * 0.84, half * 0.84, color);
-      strip(half * 0.84, half, edge);
-    }
-  }
-  return mesh.finish();
-}
 
 function lit(color: Rgb, normal: Point, brightness = 1): Rgb {
   const k = brightness * (0.82 + 0.18 * (normal[0] * LIGHT[0] + normal[1] * LIGHT[1]));

@@ -55,28 +55,11 @@ export class Map {
     return 0;
   }
 
-  getPadding() {
-    return { top: 0, bottom: 0, left: 0, right: 0 };
-  }
-
-  setPadding(_padding: unknown) {}
-
-  private readonly canvasContainer = document.createElement('div');
-  getCanvasContainer() {
-    return this.canvasContainer;
-  }
-
-  jumpTo(_options: unknown) {}
-
   getLayer(_id: string): unknown {
     return undefined;
   }
 
   moveLayer(_id: string, _beforeId?: string) {}
-
-  getLayoutProperty(_layer: string, _name: string): unknown {
-    return undefined;
-  }
 
   easeTo(_options: unknown) {
     //mock impl.
@@ -154,14 +137,6 @@ export class Marker {
 
   setLngLat(lngLat: unknown) {
     this.lngLat = lngLat;
-    return this;
-  }
-
-  setRotation(_degrees: number) {
-    return this;
-  }
-
-  setOffset(_offset: unknown) {
     return this;
   }
 

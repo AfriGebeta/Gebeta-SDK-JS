@@ -73,7 +73,6 @@ export class MapAdapter implements IMapAdapter {
       duration?: number;
       pitch?: number;
       bearing?: number;
-      padding?: API.Platform.Types.EaseToOptions['padding'];
     } = {
       center: options.center,
       zoom: options.zoom,
@@ -86,9 +85,6 @@ export class MapAdapter implements IMapAdapter {
     }
     if (options.bearing !== undefined) {
       easeOptions.bearing = options.bearing;
-    }
-    if (options.padding !== undefined) {
-      easeOptions.padding = options.padding;
     }
     this.map.easeTo(easeOptions);
     return this;

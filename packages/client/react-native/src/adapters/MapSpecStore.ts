@@ -31,7 +31,6 @@ export interface LayerSpec {
   sourceLayer?: string;
   layout?: Record<string, unknown>;
   paint?: Record<string, unknown>;
-  filter?: unknown[];
   /** Layer id this layer should render beneath, from addLayer(spec, beforeId). */
   beforeId?: string;
 }

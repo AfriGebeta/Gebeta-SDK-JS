@@ -60,10 +60,6 @@ export interface EaseToOptions {
   duration?: number;
   pitch?: number;
   bearing?: number;
-  /** Pixels at the edges that are covered or should stay free */
-  padding?: { top: number; bottom: number; left: number; right: number };
-  /** `linear` joins one move to the next without slowing down. Native only. */
-  easing?: 'linear' | 'ease';
 }
 
 export interface IMapAdapter {

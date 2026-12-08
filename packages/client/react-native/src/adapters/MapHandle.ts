@@ -21,15 +21,6 @@ export interface CachedRegion {
   bounds: { west: number; south: number; east: number; north: number } | null;
 }
 
-export interface FollowedVehicle {
-  /** 0 (top) to 1 (bottom) */
-  position: number;
-  pitch: number;
-  color: string;
-  outlineColor: string;
-  roadName: string;
-}
-
 type MapEventListener = (...args: unknown[]) => void;
 
 export class MapHandle {
@@ -38,12 +29,6 @@ export class MapHandle {
   mapRef: MapRef | null = null;
   cameraRef: CameraRef | null = null;
   styleLoaded = false;
-  /** Layers of the map style, bottom to top */
-  styleLayers: Array<{ id: string; type: string }> = [];
-  /** Height of the map in points */
-  height = 0;
-  /** The vehicle held still over the moving map while the camera follows it */
-  vehicle: FollowedVehicle | null = null;
 
   region: CachedRegion;
 
@@ -72,11 +57,6 @@ export class MapHandle {
 
   off(event: string, fn: MapEventListener): void {
     this.listeners.get(event)?.delete(fn);
-  }
-
-  setVehicle(vehicle: FollowedVehicle | null): void {
-    this.vehicle = vehicle;
-    this.emit('vehicle');
   }
 
   /** Called by GebetaMap from Map/Camera callbacks. */

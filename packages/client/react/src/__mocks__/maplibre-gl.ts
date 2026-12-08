@@ -47,12 +47,7 @@ export class Map {
     return { layers: [] };
   }
 
-  setStyle(_style: unknown, _options?: unknown) {}
-
-  hasImage(_id: string) {
-    return false;
-  }
-  addImage(_id: string, _image: unknown, _options?: unknown) {}
+  setStyle(_style: unknown) {}
 
   isStyleLoaded() {
     return true;

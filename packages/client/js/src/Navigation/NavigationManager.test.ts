@@ -27,8 +27,6 @@ describe('NavigationManager (platform layer)', () => {
   let mapAdapter: MapAdapter;
   let markerFactory: MarkerFactory;
   let navController: NavigationManager;
-
-  afterEach(() => navController.stop());
   const apiKey = 'test-api-key';
   const auth = resolveAuth({ apiKey });
 
@@ -161,8 +159,8 @@ describe('NavigationManager (platform layer)', () => {
       // GIVEN spy on markerFactory.createMarker
       const createMarkerSpy = jest.spyOn(markerFactory, 'createMarker');
 
-      // WHEN start is called without the 3D view
-      navController.start(mockRoute, { ...mockStartOptions, view: false }, mockLocationProvider);
+      // WHEN start is called
+      navController.start(mockRoute, mockStartOptions, mockLocationProvider);
 
       // THEN createMarker was called with className and size
       expect(createMarkerSpy).toHaveBeenCalledWith({
@@ -210,7 +208,7 @@ describe('NavigationManager (platform layer)', () => {
         getElement: jest.fn(),
       } as unknown as API.Platform.Types.IMarker);
 
-      navController.start(mockRoute, { ...mockStartOptions, view: false }, mockLocationProvider);
+      navController.start(mockRoute, mockStartOptions, mockLocationProvider);
 
       // WHEN stop is called
       navController.stop();

@@ -51,7 +51,7 @@ export interface GebetaMapsInitOptions {
   satelliteToggleOptions?: SatelliteToggleOptions;
   /**
    * Render 3D buildings with real heights (Addis Ababa coverage).
-   * `true` uses the light theme; pass an object to customize.
+   * `true` uses the `modern` theme; pass an object to customize.
    * Also tilts the camera to `pitch: 60` unless `pitch` is set.
    */
   buildings3D?: boolean | Buildings3DOptions;
@@ -217,46 +217,6 @@ export interface NavigationStartOptions {
   useRemoteFeed?: boolean;
   /** Custom location provider (overrides default browser/device GPS) */
   locationProvider?: ILocationProvider;
-  /**
-   * Report the position to Gebeta's tracking service (default: true). `false` only follows the
-   * route on this device, for simulations and private trips.
-   */
-  tracking?: boolean;
-  /**
-   * How navigation looks (default: a tilted 3D view that glides along the route). `false` shows a
-   * plain dot and draws no route.
-   */
-  view?: NavigationViewOptions | false;
-}
-
-/** Look of turn-by-turn navigation. Every value is optional. */
-export interface NavigationViewOptions {
-  /** Camera tilt in degrees (default: 66) */
-  pitch?: number;
-  /**
-   * Camera zoom (default: 18.7). It moves out a little at speed and in before a turn; see
-   * `dynamicZoom`.
-   */
-  zoom?: number;
-  /** Adapt the zoom to speed and turns (default: true) */
-  dynamicZoom?: boolean;
-  /**
-   * Where the vehicle is on the screen, from 0 (top) to 1 (bottom) (default: 0.72). Lower on the
-   * screen shows more of the road ahead. Web only.
-   */
-  vehiclePosition?: number;
-  /** Route and vehicle color (default: '#0a7cff') */
-  color?: string;
-  /** Edge of the route (default: '#0a50c8') */
-  outlineColor?: string;
-  /** The part already driven (default: '#0d4ea3') */
-  passedColor?: string;
-  /** Route width multiplier (default: 1) */
-  routeWidth?: number;
-  /** Flag with the street name at the next turn (default: true). Web only. */
-  turnFlag?: boolean;
-  /** Keep showing shops, restaurants and other places while driving (default: false). Web only. */
-  pointsOfInterest?: boolean;
 }
 
 /**

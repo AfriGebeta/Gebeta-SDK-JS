@@ -3,7 +3,6 @@ import { DEFAULT_NAVIGATION_OPTIONS } from '../constants';
 export namespace Navigation {
   export namespace Types {
     export type StartOptions = import('../types/options').NavigationStartOptions;
-    export type ViewOptions = import('../types/options').NavigationViewOptions;
     export type ManagerOptions = import('../types/options').NavigationManagerOptions;
   }
 

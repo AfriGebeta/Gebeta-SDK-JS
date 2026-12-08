@@ -28,10 +28,6 @@ export interface NavigationProgressEvent {
   stepIndex?: number;
   /** Progress percentage (0-100) */
   progress?: number;
-  /** The next maneuver ahead */
-  nextStep?: RouteInstruction;
-  /** Meters to the next maneuver */
-  distanceToNextStep?: number;
 }
 
 /**

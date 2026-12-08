@@ -51,7 +51,7 @@ export type GebetaMapProps = API.Auth.Types.AuthOptions &
     /** Corner for navigation controls (default: 'top-right'). */
     navigationControlPosition?: string;
     /**
-     * Render 3D buildings (Addis Ababa). `true` for the light theme, or an options object.
+     * Render 3D buildings (Addis Ababa). `true` for the `modern` theme, or an options object.
      * Tilts the camera to 60° on mount unless `pitch` is set. Changes apply live.
      */
     buildings3D?: boolean | API.Map.Types.Buildings3DOptions;

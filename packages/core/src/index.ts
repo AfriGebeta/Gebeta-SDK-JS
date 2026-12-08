@@ -35,23 +35,3 @@ export {
   NATURE_3D_LAYER_IDS,
 } from './Buildings3D';
 export type { StyleSpec, ResolvedBuildings3DOptions, RgbaImage } from './Buildings3D';
-
-export {
-  RouteFollower,
-  NAVIGATION_VIEW_DEFAULTS,
-  navigationZoom,
-  navigationRouteWidth,
-  navigationAnchors,
-  maneuverArrow,
-  turn,
-} from './Navigation/RouteFollower';
-export type { RoutePose, NextManeuver } from './Navigation/RouteFollower';
-export {
-  maneuverIcon,
-  maneuverStreet,
-  MANEUVER_PATHS,
-  formatManeuverDistance,
-  maneuverAnnouncement,
-  navigationSummary,
-} from './Navigation/maneuver';
-export type { ManeuverIcon } from './Navigation/maneuver';

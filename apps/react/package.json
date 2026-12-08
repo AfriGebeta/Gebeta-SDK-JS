@@ -9,8 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@gebeta/api": "latest",
-    "@gebeta/core": "latest",
     "@gebeta/react": "latest",
     "maplibre-gl": "^4.0.0",
     "react": "^19.0.0",

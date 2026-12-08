@@ -132,7 +132,6 @@ export class GebetaMaps {
       {},
       clientId
     );
-    this.navigationManager.getBridges = () => this.scene?.bridges ?? null;
   }
 
   /**

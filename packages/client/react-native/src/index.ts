@@ -26,7 +26,6 @@ export { ClusteringManager } from './Clustering';
 export { useFencing, type UseFencingResult } from './hooks/useFencing';
 export { FenceManager, type FenceManagerOptions } from './Fencing';
 export { useNavigation, type UseNavigationResult } from './hooks/useNavigation';
-export { NavigationPanel, type NavigationPanelProps } from './Navigation/NavigationPanel';
 export {
   NavigationManager,
   type NavigationEventMap,
