@@ -309,6 +309,8 @@ export interface Railway {
   tracks: Track[];
   platforms: Platform[];
   routes: Route[];
+  /** Road bridges over the rail: centrelines, a segment each */
+  overpasses?: Array<[Vec3, Vec3]>;
 }
 
 /** The data in local metres (x east, y south, z up). */
@@ -329,6 +331,8 @@ export function readRailway(data: RailwayData, frame: LocalFrame): Railway {
       });
     } else if (p.kind === 'platform') {
       railway.platforms.push({ station: String(p.station ?? ''), shelter: !!p.shelter, points });
+    } else if (p.kind === 'overpass') {
+      (railway.overpasses ??= []).push([points[0], points[points.length - 1]]);
     } else if (p.kind === 'route' && (p.line === 'green' || p.line === 'blue')) {
       railway.routes.push({ line: p.line, stops: (p.stops as number[]) ?? [], points });
     }
@@ -524,6 +528,7 @@ export function* buildRailMesh(
   findPairs(tracks);
   yield;
 
+  const covered = underRoads(railway.overpasses ?? []);
   for (let t = 0; t < tracks.length; t++) {
     if (t % 10 === 0) yield;
     const track = railway.tracks[t];
@@ -583,8 +588,8 @@ export function* buildRailMesh(
         if (kind === 'trench' && open) trenchWall(mesh, a, b, s * (BED_HALF + 0.35), s, colors);
       }
     }
-    piersAndMasts(mesh, track, rows, t, colors);
-    wires(mesh, track, rows, colors);
+    piersAndMasts(mesh, track, rows, t, colors, covered);
+    wires(mesh, track, rows, colors, covered);
   }
   yield;
   portals(mesh, railway, tracks, colors);
@@ -742,12 +747,34 @@ function trenchWall(
 }
 
 /** Columns every PIER_SPACING metres and masts for the wire every MAST_SPACING. */
+/** Half a road bridge's deck, and room beside it: no mast or wire closer to the centreline. */
+const UNDER_ROAD = 11;
+/** Rail lower than this passes under a road bridge (6 m decks); higher, it goes over. */
+const UNDER_HEIGHT = 4.5;
+
+type Covered = (x: number, y: number, z: number) => boolean;
+
+/** Whether a point on the rail is under one of the road bridges. */
+function underRoads(overpasses: Array<[Vec3, Vec3]>): Covered {
+  if (!overpasses.length) return () => false;
+  return (x, y, z) => {
+    if (z >= UNDER_HEIGHT) return false;
+    return overpasses.some(([a, b]) => {
+      const [sx, sy] = [b[0] - a[0], b[1] - a[1]];
+      const l2 = sx * sx + sy * sy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * sx + (y - a[1]) * sy) / l2));
+      return Math.hypot(a[0] + sx * t - x, a[1] + sy * t - y) < UNDER_ROAD;
+    });
+  };
+}
+
 function piersAndMasts(
   mesh: MeshWriter,
   track: Track,
   rows: Row[],
   index: number,
-  colors: RailColors
+  colors: RailColors,
+  covered: Covered = () => false
 ): void {
   if (track.level === 'tunnel') return;
   let nextPier = PIER_SPACING / 2;
@@ -770,7 +797,7 @@ function piersAndMasts(
       const gap = side === -1 ? 0 : row.pair[side]!;
       const centre = side === -1 ? 0 : (side === 1 ? 1 : -1) * (gap / 2);
       if (pier && kind === 'viaduct') column(mesh, row, centre, gap, colors);
-      if (!pier && kind !== 'hidden' && track.line !== 'depot')
+      if (!pier && kind !== 'hidden' && track.line !== 'depot' && !covered(row.x, row.y, row.z))
         mast(mesh, row, side, gap, kind, colors);
     }
   }
@@ -856,13 +883,31 @@ function mast(
   for (const e of ends) mesh.beam(at(row, pole, arm), at(row, e, arm), 0.09, 0.12, colors.post);
 }
 
-function wires(mesh: MeshWriter, track: Track, rows: Row[], colors: RailColors): void {
+function wires(
+  mesh: MeshWriter,
+  track: Track,
+  rows: Row[],
+  colors: RailColors,
+  covered: Covered = () => false
+): void {
   if (track.level === 'tunnel' || track.line === 'depot') return;
+  const wire = (row: Row): Vec3 => [row.x, row.y, row.z + WIRE_HEIGHT];
   for (let i = 0; i + 1 < rows.length; i++) {
     const [a, b] = [rows[i], rows[i + 1]];
     if (structureOf(track, a, b) === 'hidden') continue;
     mesh.place(a.x, a.y);
-    mesh.line([a.x, a.y, a.z + WIRE_HEIGHT], [b.x, b.y, b.z + WIRE_HEIGHT], colors.wire);
+    // Under a road bridge the wire is fixed to the deck: leave it out there.
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+    let from: Row | null = null;
+    for (let k = 0; k <= steps; k++) {
+      const row = lerpRow(a, b, k / steps);
+      const open = !covered(row.x, row.y, row.z);
+      if (open && !from) from = row;
+      if (from && (!open || k === steps)) {
+        if (row !== from) mesh.line(wire(from), wire(row), colors.wire);
+        from = null;
+      }
+    }
   }
 }
 

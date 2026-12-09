@@ -167,4 +167,38 @@ describe('rail mesh', () => {
     expect(lines).toBe(mesh.lines.length);
     for (const area of mesh.areas) expect(area.triangles[1] % 3).toBe(0);
   });
+
+  it('leaves out masts and wire under a road bridge', () => {
+    const street: RailwayData = {
+      features: [
+        track(0, 'green', 'ground', 0, 600, 0, 0),
+        track(4, 'green', 'ground', 0, 600, 0, 0),
+      ],
+    };
+    const road = {
+      properties: { kind: 'overpass' },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [38.76 + 312 * metre, 9.01 + 30 * metre],
+          [38.76 + 312 * metre, 9.01 - 30 * metre],
+        ],
+      },
+    };
+    // On a mast: they stand every 48 m from 24 m
+    const bridgeX = frame.x(38.76 + 312 * metre);
+    // Vertices higher than the bed within reach of the road: masts and wire
+    const raised = (data: RailwayData) => {
+      const mesh = createRailMesh(readRailway(data, frame));
+      const v = new Float32Array(mesh.vertices);
+      let n = 0;
+      for (let i = 0; i < mesh.vertices.byteLength / RAIL_VERTEX_BYTES; i++) {
+        const [x, , z] = [v[(i * RAIL_VERTEX_BYTES) / 4], 0, v[(i * RAIL_VERTEX_BYTES) / 4 + 2]];
+        if (z > 3 && Math.abs(x - bridgeX) < 10) n++;
+      }
+      return n;
+    };
+    expect(raised(street)).toBeGreaterThan(0);
+    expect(raised({ features: [...street.features!, road] })).toBe(0);
+  });
 });
