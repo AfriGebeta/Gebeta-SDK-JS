@@ -49,6 +49,12 @@ export interface GebetaMapsInitOptions {
   satelliteToggle?: boolean;
   /** Custom style URLs and images for style selector */
   satelliteToggleOptions?: SatelliteToggleOptions;
+  /**
+   * Render 3D buildings with real heights (Addis Ababa coverage).
+   * `true` uses the `modern` theme; pass an object to customize.
+   * Also tilts the camera to `pitch: 60` unless `pitch` is set.
+   */
+  buildings3D?: boolean | Buildings3DOptions;
   /** Additional map options (platform-specific) */
   [key: string]: any;
 }
@@ -272,6 +278,175 @@ export interface HttpTrackingManagerOptions {
   locationProvider?: ILocationProvider;
   /** Stable client identifier sent as X-Device-ID header */
   clientId?: string;
+}
+
+/**
+ * Look of the 3D map.
+ * - `modern`: dark asphalt with lane markings, bright greens, warm pastel buildings
+ * - `light`: Gebeta's blue-grey daytime colors
+ * - `dark`: the city at dusk, slate ground and teal parks
+ */
+export type Buildings3DTheme = 'modern' | 'light' | 'dark';
+
+/**
+ * Rule for which buildings render as glass. Each building has `height` (meters) and, when the
+ * source data knows it, `material` (OpenStreetMap `building:material` values such as `glass`,
+ * `concrete`, `brick`).
+ *
+ * @example
+ * ```ts
+ * glass: { minHeight: 60 }                 // only very tall towers
+ * glass: { minHeight: null }               // only buildings tagged as glass
+ * glass: { filter: ['>=', ['get', 'height'], 25] } // any MapLibre filter expression
+ * ```
+ */
+export interface GlassRule {
+  /** Buildings at least this many meters tall are glass (default: 40). `null` turns the height rule off. */
+  minHeight?: number | null;
+  /**
+   * Let material data override the height rule (default: true): buildings tagged `glass` are
+   * always glass, and buildings tagged with another material never are.
+   */
+  useMaterial?: boolean;
+  /** Custom MapLibre filter expression selecting glass buildings; replaces the rules above. */
+  filter?: unknown[];
+}
+
+/**
+ * Options for 3D buildings.
+ */
+export interface Buildings3DOptions {
+  /** Look of the map (default: 'modern') */
+  theme?: Buildings3DTheme;
+  /** Vector tile URL template for the 3D buildings tileset (default: Gebeta-hosted Addis Ababa tiles) */
+  tilesUrl?: string;
+  /** Zoom at which buildings start rising out of the ground (default and minimum: 14) */
+  minZoom?: number;
+  /** Height multiplier applied to every building (default: 1) */
+  heightScale?: number;
+  /**
+   * Which buildings render as glass towers (default: 40 m and taller, refined by material data).
+   * `false` renders every building as plain walls.
+   */
+  glass?: GlassRule | false;
+  /**
+   * Textured curtain-wall facades on glass buildings (default: false, a plain glass color). The
+   * texture shimmers on distant towers.
+   */
+  glassFacades?: boolean;
+  /** Add a sky and horizon fog when the camera is tilted (default: true) */
+  sky?: boolean;
+  /**
+   * Draw glass towers over map labels so labels behind a tower don't show through it
+   * (default: true). Low-rise buildings always stay under labels.
+   */
+  occludeLabels?: boolean;
+  /**
+   * 3D trees (default: true). They show where trees stand and how dense they are, not every
+   * single one. Lower `maxTrees` for low-end phones. Web only: native maps show flat crowns.
+   */
+  trees?: boolean | Trees3DOptions;
+  /** Bridges and flyovers as raised decks with ramps and piers (default: true). Web only. */
+  bridges?: boolean | Bridges3DOptions;
+  /**
+   * The Addis Ababa light rail in 3D (default: true): viaducts on piers, ramps, tracks, overhead
+   * wires, platforms and trains running the timetable's pattern. Web only.
+   */
+  railway?: boolean | Railway3DOptions;
+  /** Soft sun shadows of buildings, trees and bridges (default: true). Web only: native maps show simple ones. */
+  shadows?: boolean | Shadows3DOptions;
+  /** Arrows painted on the lanes of one-way roads and before turns (default: true). Web only. */
+  laneArrows?: boolean | LaneArrowsOptions;
+  /** Lane and centre lines painted on the roads (default: true; the `light` theme has none). */
+  laneLines?: boolean | LaneLinesOptions;
+  /**
+   * On devices that can't keep up, draw fewer pixels while the map moves and all of them when it
+   * rests (default: true). Web only.
+   */
+  adaptiveResolution?: boolean;
+  /** Names and icons of places and streets. */
+  labels?: Labels3DOptions;
+}
+
+/** 3D trees. Colors are `#rrggbb` and default to the theme's. */
+export interface Trees3DOptions {
+  /** Most trees drawn at once (default: 12000) */
+  maxTrees?: number;
+  /** Size multiplier (default: 1) */
+  scale?: number;
+  /** Clumps of flat facets instead of round crowns (default: only with the `dark` theme) */
+  faceted?: boolean;
+  /** Sunlit side of the crown */
+  color?: string;
+  /** Shaded side of the crown */
+  shadeColor?: string;
+  trunkColor?: string;
+}
+
+/** 3D bridges. Colors are `#rrggbb` and default to the theme's. */
+export interface Bridges3DOptions {
+  /** Height of raised decks in meters (default: 6) */
+  height?: number;
+  /** Meters a ramp takes to reach that height (default: 50) */
+  rampLength?: number;
+  /** Walls along the edges of the deck (default: true) */
+  parapets?: boolean;
+  /** Columns under the deck (default: true) */
+  piers?: boolean;
+  /** Lane lines on the deck (default: true) */
+  laneLines?: boolean;
+  /** Road surface */
+  roadColor?: string;
+  /** Deck edges, parapets and columns */
+  structureColor?: string;
+}
+
+/** The light rail in 3D. Colors are `#rrggbb`. */
+export interface Railway3DOptions {
+  /** Where the lines come from (default: `API.Map.Constants.BUILDINGS_3D.RAILWAY_URL`) */
+  url?: string;
+  /**
+   * Trains moving along the lines (default: true). They follow a typical day's pattern of
+   * speeds and stops, not live positions.
+   */
+  trains?: boolean;
+  /** Colors of the lines' trains and station roofs (default: green and blue, as on the signs) */
+  lineColors?: { green?: string; blue?: string };
+}
+
+/** Sun shadows on the ground. */
+export interface Shadows3DOptions {
+  /** `#rrggbb` (default: the theme's) */
+  color?: string;
+  /** 0 to 1 (default: the theme's) */
+  opacity?: number;
+}
+
+/** Arrows painted on the lanes. */
+export interface LaneArrowsOptions {
+  /** `#rrggbb` (default: white, dimmer with the `dark` theme) */
+  color?: string;
+  /** 0 to 1 (default: 0.95) */
+  opacity?: number;
+  /** Straight arrows along one-way roads (default: true) */
+  straight?: boolean;
+  /** Turn arrows before junctions (default: true) */
+  turns?: boolean;
+  /** Meters between straight arrows (default: 120) */
+  spacing?: number;
+}
+
+/** Lines painted on the roads. Colors are any CSS color and default to the theme's. */
+export interface LaneLinesOptions {
+  color?: string;
+  centerColor?: string;
+}
+
+export interface Labels3DOptions {
+  /** Size multiplier for places and their icons (default: 1) */
+  scale?: number;
+  /** Show shops, hotels and other places (default: true) */
+  pointsOfInterest?: boolean;
 }
 
 /**

@@ -98,6 +98,7 @@ const jsExampleHtmls = [
   'apps/js/navigation.html',
   'apps/js/navigation-http.html',
   'apps/js/navigation-simulation.html',
+  'apps/js/buildings-3d.html',
 ];
 
 const from = useLocal ? CDN_URL : LOCAL_PATH;

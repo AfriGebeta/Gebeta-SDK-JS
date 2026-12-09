@@ -22,3 +22,16 @@ export {
   calculateDistance,
   isPointNear,
 } from './Fencing/utils';
+
+export {
+  applyBuildings3D,
+  resolveBuildings3DOptions,
+  createGlassFacadeImage,
+  glassFacadeImageId,
+  glassFilter,
+  BUILDINGS_3D_SOURCE_ID,
+  BUILDINGS_3D_LAYER_IDS,
+  NATURE_3D_SOURCE_ID,
+  NATURE_3D_LAYER_IDS,
+} from './Buildings3D';
+export type { StyleSpec, ResolvedBuildings3DOptions, RgbaImage } from './Buildings3D';

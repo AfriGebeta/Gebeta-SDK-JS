@@ -37,6 +37,30 @@ export class Map {
     return 10;
   }
 
+  getCenter() {
+    return { lng: 0, lat: 0 };
+  }
+
+  getPixelRatio() {
+    return 2;
+  }
+
+  setPixelRatio(_pixelRatio: number) {}
+
+  getPitch() {
+    return 0;
+  }
+
+  getBearing() {
+    return 0;
+  }
+
+  getLayer(_id: string): unknown {
+    return undefined;
+  }
+
+  moveLayer(_id: string, _beforeId?: string) {}
+
   easeTo(_options: unknown) {
     //mock impl.
   }
@@ -47,7 +71,12 @@ export class Map {
     return { layers: [] };
   }
 
-  setStyle(_style: unknown) {}
+  setStyle(_style: unknown, _options?: unknown) {}
+
+  hasImage(_id: string) {
+    return false;
+  }
+  addImage(_id: string, _image: unknown, _options?: unknown) {}
 
   isStyleLoaded() {
     return true;
@@ -65,6 +94,14 @@ export class Map {
   addControl(_control: unknown, _position?: string) {}
 
   fitBounds(_bounds: unknown, _options?: unknown) {}
+
+  getPaintProperty(_layer: string, _name: string): unknown {
+    return undefined;
+  }
+
+  isSourceLoaded(_id: string) {
+    return true;
+  }
 
   setPaintProperty(_layer: string, _name: string, _value: unknown) {}
   setLayoutProperty(_layer: string, _name: string, _value: unknown) {}
@@ -172,6 +209,8 @@ export class LngLat {
 
 export class MercatorCoordinate {}
 
+export const getWorkerCount = () => 1;
+export function setWorkerCount(_count: number) {}
 export function addProtocol(_name: string, _handler: unknown) {}
 export function removeProtocol(_name: string) {}
 
@@ -198,6 +237,8 @@ export default {
   LngLat,
   MercatorCoordinate,
   LngLatBounds,
+  getWorkerCount,
+  setWorkerCount,
   addProtocol,
   removeProtocol,
 };

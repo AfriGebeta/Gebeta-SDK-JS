@@ -33,6 +33,31 @@ export const MAP_STYLES: Record<MapStyle, { url: string; imageUrl: string; label
 export const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
 
 /**
+ * 3D buildings tileset of Addis Ababa. Heights come from GlobalBuildingAtlas (TUM, CC BY 4.0).
+ */
+export const BUILDINGS_3D = {
+  /** The 3D map style: buildings, lawns and trees included. Used when no other style is set. */
+  STYLE_URL: 'https://tiles.gebeta.app/styles/standard/3d.json',
+  /** Landmark models and where they stand (see `LandmarksLayer.load`) */
+  MODELS_URL: 'https://tiles.gebeta.app/static/models/models.json',
+  /** The light rail: tracks with heights, platforms, stations and routes (`lrt.py` in GebetaTiles) */
+  RAILWAY_URL: 'https://tiles.gebeta.app/static/models/lrt.json',
+  /** Vector tile URL template (signed like every other tiles.gebeta.app request) */
+  TILES_URL: 'https://tiles.gebeta.app/tiles/l6/{z}/{x}/{y}.pbf',
+  /** Layer name inside the vector tiles */
+  SOURCE_LAYER: 'buildings',
+  /** Tileset coverage `[west, south, east, north]` — Addis Ababa */
+  BOUNDS: [38.63, 8.82, 38.95, 9.12] as [number, number, number, number],
+  /** Zoom range baked into the tiles; MapLibre overzooms past MAX_ZOOM */
+  MIN_ZOOM: 14,
+  MAX_ZOOM: 16,
+  /** Camera pitch applied when 3D buildings are enabled and no pitch is given */
+  DEFAULT_PITCH: 60,
+  ATTRIBUTION:
+    '<a href="https://github.com/zhu-xlab/GlobalBuildingAtlas" target="_blank">GlobalBuildingAtlas</a>',
+} as const;
+
+/**
  * Auth type discriminator — resolved once at construction, used everywhere downstream.
  */
 export const AuthTypes = {
