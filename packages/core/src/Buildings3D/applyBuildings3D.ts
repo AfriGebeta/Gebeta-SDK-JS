@@ -90,6 +90,7 @@ export function resolveBuildings3DOptions(
     occludeLabels: options.occludeLabels ?? true,
     trees: options.trees ?? true,
     bridges: options.bridges ?? true,
+    railway: options.railway ?? true,
     laneArrows: options.laneArrows ?? true,
     laneLines: options.laneLines ?? true,
     adaptiveResolution: options.adaptiveResolution ?? true,

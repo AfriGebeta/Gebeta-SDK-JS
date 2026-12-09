@@ -9,6 +9,7 @@ export namespace Map {
     export type Buildings3DOptions = import('../types/options').Buildings3DOptions;
     export type Trees3DOptions = import('../types/options').Trees3DOptions;
     export type Bridges3DOptions = import('../types/options').Bridges3DOptions;
+    export type Railway3DOptions = import('../types/options').Railway3DOptions;
     export type Shadows3DOptions = import('../types/options').Shadows3DOptions;
     export type LaneArrowsOptions = import('../types/options').LaneArrowsOptions;
     export type LaneLinesOptions = import('../types/options').LaneLinesOptions;

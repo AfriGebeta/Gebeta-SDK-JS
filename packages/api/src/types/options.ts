@@ -348,6 +348,11 @@ export interface Buildings3DOptions {
   trees?: boolean | Trees3DOptions;
   /** Bridges and flyovers as raised decks with ramps and piers (default: true). Web only. */
   bridges?: boolean | Bridges3DOptions;
+  /**
+   * The Addis Ababa light rail in 3D (default: true): viaducts on piers, ramps, tracks, overhead
+   * wires, platforms and trains running the timetable's pattern. Web only.
+   */
+  railway?: boolean | Railway3DOptions;
   /** Soft sun shadows of buildings, trees and bridges (default: true). Web only: native maps show simple ones. */
   shadows?: boolean | Shadows3DOptions;
   /** Arrows painted on the lanes of one-way roads and before turns (default: true). Web only. */
@@ -394,6 +399,19 @@ export interface Bridges3DOptions {
   roadColor?: string;
   /** Deck edges, parapets and columns */
   structureColor?: string;
+}
+
+/** The light rail in 3D. Colors are `#rrggbb`. */
+export interface Railway3DOptions {
+  /** Where the lines come from (default: `API.Map.Constants.BUILDINGS_3D.RAILWAY_URL`) */
+  url?: string;
+  /**
+   * Trains moving along the lines (default: true). They follow a typical day's pattern of
+   * speeds and stops, not live positions.
+   */
+  trains?: boolean;
+  /** Colors of the lines' trains and station roofs (default: green and blue, as on the signs) */
+  lineColors?: { green?: string; blue?: string };
 }
 
 /** Sun shadows on the ground. */

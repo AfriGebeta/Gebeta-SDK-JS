@@ -1,7 +1,7 @@
 # 3D Map
 
-Render Addis Ababa in 3D: real building heights, trees, raised bridges, lane markings, landmark
-models and sun shadows, in three themes.
+Render Addis Ababa in 3D: real building heights, trees, raised bridges, the light rail with moving
+trains, lane markings, landmark models and sun shadows, in three themes.
 
 Heights come from [GlobalBuildingAtlas](https://github.com/zhu-xlab/GlobalBuildingAtlas)
 (TUM, CC BY 4.0), which estimates a height for every footprint from satellite imagery.
@@ -59,6 +59,10 @@ sdk.init({
       roadColor: '#55575e',
       structureColor: '#e9e5e3',
     },
+    railway: {
+      trains: true, // trains moving along both lines
+      lineColors: { green: '#1f9d55', blue: '#2b6fd6' }, // trains and station roofs
+    },
     laneArrows: { color: '#ffffff', straight: true, turns: true, spacing: 120 },
     laneLines: { color: '#e9e9ec', centerColor: '#e3b94a' },
     shadows: { color: '#3a3142', opacity: 0.3 },
@@ -77,11 +81,23 @@ Trees show where trees stand and how they accumulate, not an exact count. Their 
 from satellite imagery; crowns close together are grouped into fewer, wider ones. A forest looks
 dense and a street row stays a row, while the tiles stay small and the map stays fast.
 
+## Light rail
+
+Both lines of the Addis Ababa Light Rail are drawn from zoom 15: viaducts on columns, the ramps
+and walls where they come down to the street, tracks with sleepers and rails, the masts and
+contact wire, platforms with canopies in the line's color, and the tunnel mouth near Menelik II
+Square. Below zoom 16 the style draws the green and blue lines flat.
+
+Trains run the lines all day, stopping at every station. They follow a typical pattern of
+speeds and stops and are spaced evenly; they are not live positions. The tracks come from
+OpenStreetMap (`API.Map.Constants.BUILDINGS_3D.RAILWAY_URL`), checked against satellite imagery.
+
 ## Performance
 
 The 3D scene is a separate chunk of about 16 KB (gzipped), loaded only with `buildings3D`. All
 trees are drawn in two draw calls at 16 bytes each, all bridges in one, from tiles the map has
-already loaded. `three` is needed only for landmark models.
+already loaded. The light rail is one mesh and two instanced draws for the trains; while a train
+is in view the map redraws 30 times a second, otherwise only when it moves. `three` is needed only for landmark models.
 
 Streets and parks load first, then the buildings, then trees and landmarks. On a device that can't
 keep up, the map draws fewer pixels while it moves and is sharp again when it rests.
@@ -136,7 +152,7 @@ import { GebetaMap } from '@gebeta/react-native';
 <GebetaMap auth={auth} center={[38.7614, 9.0112]} zoom={16} buildings3D />;
 ```
 
-On native, trees are flat round crowns, bridges and roads stay flat, shadows are simple, and the sky
+On native, trees are flat round crowns, bridges, roads and the light rail stay flat, shadows are simple, and the sky
 is not drawn. The options marked "Web only" in the types have no effect there.
 
 ## Landmark models

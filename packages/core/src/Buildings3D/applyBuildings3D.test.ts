@@ -48,6 +48,7 @@ describe('resolveBuildings3DOptions', () => {
       occludeLabels: true,
       trees: true,
       bridges: true,
+      railway: true,
       laneArrows: true,
       laneLines: true,
       adaptiveResolution: true,

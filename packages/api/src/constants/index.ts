@@ -40,6 +40,8 @@ export const BUILDINGS_3D = {
   STYLE_URL: 'https://tiles.gebeta.app/styles/standard/3d.json',
   /** Landmark models and where they stand (see `LandmarksLayer.load`) */
   MODELS_URL: 'https://tiles.gebeta.app/static/models/models.json',
+  /** The light rail: tracks with heights, platforms, stations and routes (`lrt.py` in GebetaTiles) */
+  RAILWAY_URL: 'https://tiles.gebeta.app/static/models/lrt.json',
   /** Vector tile URL template (signed like every other tiles.gebeta.app request) */
   TILES_URL: 'https://tiles.gebeta.app/tiles/l6/{z}/{x}/{y}.pbf',
   /** Layer name inside the vector tiles */

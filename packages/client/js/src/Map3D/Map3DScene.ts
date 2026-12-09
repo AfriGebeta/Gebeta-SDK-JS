@@ -3,6 +3,7 @@ import { BUILDINGS_3D_LAYER_IDS } from '@gebeta/core';
 import { adaptResolution } from './adaptiveResolution';
 import { BridgesLayer } from './BridgesLayer';
 import { LaneArrowsLayer } from './LaneArrowsLayer';
+import { RailwayLayer } from './RailwayLayer';
 import { ShadowsLayer } from './ShadowsLayer';
 import { SmoothEdgesLayer } from './SmoothEdgesLayer';
 import { TreesLayer } from './TreesLayer';
@@ -17,8 +18,8 @@ function settings<T extends object>(value: boolean | T | undefined): Partial<T> 
 }
 
 /**
- * Everything on the 3D map that a style can't express: 3D trees, sloped bridges and painted lane
- * arrows. No three.js; each part is one or two draw calls fed by the map's own tiles.
+ * Everything on the 3D map that a style can't express: 3D trees, sloped bridges, the light rail and
+ * painted lane arrows. No three.js; each part is one or two draw calls fed by the map's own tiles.
  *
  * `GebetaMaps` creates it with `buildings3D`, so there is normally no need to use it directly.
  */
@@ -26,6 +27,7 @@ export class Map3DScene {
   private readonly map: SceneMap;
   private readonly trees: TreesLayer | null;
   private readonly bridges: BridgesLayer | null;
+  private readonly railway: RailwayLayer | null;
   private readonly laneArrows: LaneArrowsLayer | null;
   private readonly shadows: ShadowsLayer | null;
   private readonly smoothEdges: SmoothEdgesLayer;
@@ -37,13 +39,15 @@ export class Map3DScene {
     this.smoothEdges = new SmoothEdgesLayer(this.map);
     const trees = settings(options.trees);
     const bridges = settings(options.bridges);
+    const railway = settings(options.railway);
     const laneArrows = settings(options.laneArrows);
     const shadows = settings(options.shadows);
     this.trees = trees && new TreesLayer(this.map, { theme, ...trees });
     this.bridges = bridges && new BridgesLayer(this.map, theme, bridges);
+    this.railway = railway && new RailwayLayer(this.map, theme, railway);
     this.laneArrows =
       laneArrows && new LaneArrowsLayer(this.map, { color: ARROW_COLORS[theme], ...laneArrows });
-    const casters = [this.trees, this.bridges].filter(part => part !== null);
+    const casters = [this.trees, this.bridges, this.railway].filter(part => part !== null);
     this.shadows = shadows && new ShadowsLayer(this.map, theme, casters, shadows);
     if (options.adaptiveResolution !== false) this.stopAdapting = adaptResolution(this.map);
     this.map.on('style.load', this.attach);
@@ -70,13 +74,19 @@ export class Map3DScene {
     this.shadows?.attach(layers[buildings].id);
     const above = layers[buildings + 1]?.id;
     this.bridges?.attach(above);
+    this.railway?.attach(above);
     this.trees?.attach(above);
     this.smoothEdges.attach(above);
   };
 
   private parts() {
-    return [this.trees, this.bridges, this.laneArrows, this.shadows, this.smoothEdges].filter(
-      part => part !== null
-    );
+    return [
+      this.trees,
+      this.bridges,
+      this.railway,
+      this.laneArrows,
+      this.shadows,
+      this.smoothEdges,
+    ].filter(part => part !== null);
   }
 }
