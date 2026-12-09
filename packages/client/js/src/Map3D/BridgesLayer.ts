@@ -34,6 +34,11 @@ const AT_GROUND = ['!', ['in', ['get', 'brunnel'], ['literal', ['bridge', 'tunne
 
 /** Decks in the air stay close to their real width, so neighbours don't run into each other. */
 const MAX_WIDEN = 1.25;
+/**
+ * Past zoom 19 the style stops widening roads, so they get thinner than they are: the deck narrows
+ * with them instead of spilling over the road it carries.
+ */
+const MIN_WIDEN = 0.1;
 
 const VERTEX = `#version 300 es
 in vec3 a_position;
@@ -253,7 +258,7 @@ export class BridgesLayer {
       const widen = BRIDGE_CLASSES.map(roadClass =>
         clamp(
           (roadWidth(roadClass, this.map.getZoom()) * scale) / (2 * HALF_WIDTH[roadClass]),
-          1,
+          MIN_WIDEN,
           3
         )
       );

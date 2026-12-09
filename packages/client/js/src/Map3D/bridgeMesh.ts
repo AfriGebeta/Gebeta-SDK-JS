@@ -41,10 +41,12 @@ export const BRIDGE_PALETTES = {
 } as const;
 
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary']);
-const PARAPET = 0.75;
+const PARAPET = 0.45;
 /** Depth of the deck's edge, and of the girder under its middle */
-const EDGE = 0.45;
-const GIRDER = 1.5;
+const EDGE = 0.3;
+const GIRDER = 1.0;
+/** Where the deck's underside meets the girder */
+const WEB = 0.5;
 /** Lower than this, the ramp stands on retaining walls instead of on columns. */
 const SOLID = 2.6;
 /** Meters over which parapets rise from the ground and the deck narrows from the road's width */
@@ -88,7 +90,7 @@ export function* buildBridgeMesh(
     yield;
     const { rows, roadClass, oneway, step } = bridge;
     const half = HALF_WIDTH[roadClass];
-    const wallWidth = Math.min(0.3, half * 0.12);
+    const wallWidth = Math.min(0.2, half * 0.08);
     const inner = half - wallWidth;
     const top = MAJOR.has(roadClass) ? color.major : color.minor;
     const kind = laneLines && half >= 2.5 ? (oneway ? ONE_WAY : TWO_WAY) : PLAIN;
@@ -149,8 +151,8 @@ export function* buildBridgeMesh(
           upright([wall, ea, eb], [wall, -a.h, -b.h], color.pier, side, 0.92);
         } else {
           const [web, foot] = [side * half * 0.6, side * half * 0.5];
-          mesh.strip(a, b, [edge, ea, eb], [web, -0.75, -0.75], color.side, color.side);
-          upright([web, -0.75, -0.75], [foot, -GIRDER, -GIRDER], color.pier, side, 0.85);
+          mesh.strip(a, b, [edge, ea, eb], [web, -WEB, -WEB], color.side, color.side);
+          upright([web, -WEB, -WEB], [foot, -GIRDER, -GIRDER], color.pier, side, 0.85);
         }
       }
       if (!solid) {
