@@ -84,6 +84,8 @@ interface Row extends DeckRow {
 
 interface End {
   atStart: boolean;
+  /** The road on the ground it meets, leading away from the bridge */
+  approach?: Point[];
   /** Touches the ground here (as opposed to carrying on into another bridge) */
   grounded: boolean;
   joins: Chain | null;
@@ -129,8 +131,9 @@ export function* shapeBridges(
   yield;
   const roadsAtGround = stitch(ground);
   yield;
-  yield* findEnds(chains, roadsAtGround, tiles);
+  yield* findEnds(chains, roadsAtGround, tiles, ground);
   findLevel(chains, crossable);
+  extendRamps(chains, crossable, options);
   yield;
   const step = createRows(chains, options);
   yield;
@@ -220,13 +223,22 @@ export function stitch(pieces: RoadPiece[], tolerance = 1): RoadPiece[] {
 function* findEnds(
   chains: Chain[],
   ground: RoadPiece[],
-  tiles: Box[]
+  tiles: Box[],
+  pieces: RoadPiece[] = ground
 ): Generator<void, void, void> {
-  const roadEnds = ground.flatMap(({ line }) => {
-    const reach = Math.min(5, lineLength(line) / 2);
-    const reversed = line.slice().reverse();
-    return [line, reversed].map(l => ({ p: l[0], d: direction(l[0], pointAlong(l, reach)) }));
-  });
+  const endsOf = (roads: RoadPiece[]) =>
+    roads.flatMap(({ line }) => {
+      const reach = Math.min(5, lineLength(line) / 2);
+      const reversed = line.slice().reverse();
+      return [line, reversed].map(l => ({
+        p: l[0],
+        d: direction(l[0], pointAlong(l, reach)),
+        line: l,
+      }));
+    });
+  const roadEnds = endsOf(ground);
+  // Unstitched too: where a road runs on past the bridge's end, stitching hides that end.
+  const pieceEnds = endsOf(pieces);
 
   for (const chain of chains) {
     yield;
@@ -234,13 +246,20 @@ function* findEnds(
       const line = atStart ? chain.line : chain.line.slice().reverse();
       const end = line[0];
       const outward = direction(pointAlong(line, Math.min(5, chain.length / 2)), end);
-      const meetsRoad = roadEnds.some(
+      const meets = roadEnds.find(
         ({ p, d }) => distance(p, end) < 6 && d[0] * outward[0] + d[1] * outward[1] > Math.SQRT1_2
       );
-      if (meetsRoad) {
-        chain.ends.push({ atStart, grounded: true, joins: null });
+      if (meets) {
+        chain.ends.push({ atStart, grounded: true, joins: null, approach: meets.line });
         continue;
       }
+      // A road that bends away at the end still carries the ramp's foot, if it goes the same way.
+      const bends = [...roadEnds, ...pieceEnds]
+        .filter(({ p, d }) => distance(p, end) < 6 && d[0] * outward[0] + d[1] * outward[1] > 0.3)
+        .sort(
+          (a, b) =>
+            b.d[0] * outward[0] + b.d[1] * outward[1] - (a.d[0] * outward[0] + a.d[1] * outward[1])
+        )[0];
       const beyond = offset(end, outward, 5);
       let joins: Chain | null = null;
       let nearest = Infinity;
@@ -254,7 +273,15 @@ function* findEnds(
         if (gap < nearest) [nearest, joins] = [gap, other];
       }
       if (continues) chain.ends.push({ atStart, grounded: false, joins });
-      else chain.ends.push({ atStart, grounded: !onLoadedEdge(end, beyond, tiles), joins: null });
+      else {
+        const grounded = !onLoadedEdge(end, beyond, tiles);
+        chain.ends.push({
+          atStart,
+          grounded,
+          joins: null,
+          approach: grounded ? bends?.line : undefined,
+        });
+      }
     }
   }
 }
@@ -310,6 +337,67 @@ function findLevel(chains: Chain[], crossable: Point[][]): void {
     }
   }
   for (const chain of chains) chain.level = !raised.has(root(chain));
+}
+
+/** Meters from the foot of a ramp to a road it passes over, for the deck to clear it */
+const CLEARANCE_RUN = 35;
+
+/**
+ * Where a road the bridge passes over lies close to its end, the ramp starts further back on the
+ * road it comes from: map data often marks only the span as a bridge, not the ramps up to it.
+ */
+function extendRamps(chains: Chain[], crossable: Point[][], options: BridgeOptions): void {
+  const lines = crossable.map(line => ({ line, box: boundsOf(line) }));
+  for (const chain of chains) {
+    if (chain.level) continue;
+    const crossings = lines
+      .filter(({ box }) => overlaps(box, chain.box))
+      .flatMap(({ line }) => crossingsAlong(chain.line, line));
+    if (crossings.length === 0) continue;
+    for (const end of chain.ends) {
+      if (!end.grounded || !end.approach) continue;
+      const first = end.atStart ? Math.min(...crossings) : chain.length - Math.max(...crossings);
+      const want = Math.min(CLEARANCE_RUN, options.rampLength) - first;
+      const extra = Math.min(want, lineLength(end.approach) - 1);
+      if (extra < 2) continue;
+      // The approach leaves the bridge's end: its first metres become the foot of the ramp.
+      const foot = cut(end.approach, extra);
+      chain.line = end.atStart
+        ? [...foot.slice(1).reverse(), ...chain.line]
+        : [...chain.line, ...foot.slice(1)];
+    }
+    chain.length = lineLength(chain.line);
+    chain.box = boundsOf(chain.line);
+  }
+}
+
+/** Metres along `line` where `other` crosses it, leaving out the very ends (roads it joins). */
+function crossingsAlong(line: Point[], other: Point[]): number[] {
+  const found: number[] = [];
+  const total = lineLength(line);
+  let along = 0;
+  for (let i = 1; i < line.length; i++) {
+    for (let j = 1; j < other.length; j++) {
+      const x = intersection(line[i - 1], line[i], other[j - 1], other[j]);
+      if (!x) continue;
+      const s = along + distance(line[i - 1], x);
+      if (s > 1 && s < total - 1) found.push(s);
+    }
+    along += distance(line[i - 1], line[i]);
+  }
+  return found;
+}
+
+/** The first `length` metres of a line. */
+function cut(line: Point[], length: number): Point[] {
+  const out: Point[] = [line[0]];
+  let left = length;
+  for (let i = 1; i < line.length && left > 0; i++) {
+    const step = distance(line[i - 1], line[i]);
+    out.push(step <= left ? line[i] : pointAlong([line[i - 1], line[i]], left));
+    left -= step;
+  }
+  return out;
 }
 
 /** Crossings within 8 m of the bridge's own ends are junctions, not underpasses. */
@@ -417,6 +505,8 @@ function setHeights(chains: Chain[], options: BridgeOptions): void {
   }
   for (const chain of chains) {
     for (const row of chain.rows) {
+      // At street level the deck is the road itself: full width with no parapets, end to end.
+      if (chain.level) row.toGround = 0;
       const t = Math.min(1, row.toGround / options.rampLength);
       row.h = chain.level ? options.levelHeight : options.deckHeight * t * t * (3 - 2 * t);
     }

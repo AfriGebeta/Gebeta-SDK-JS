@@ -46,6 +46,11 @@ describe('buildBridges', () => {
     expect(Math.max(...result.rows.map(row => row.h))).toBeLessThan(1);
   });
 
+  it('keeps a street-level bridge as wide as its road, without parapets', () => {
+    const [result] = buildBridges([bridge], approaches, [], [tile]);
+    expect(result.rows.every(row => row.toGround === 0)).toBe(true);
+  });
+
   it('keeps short bridges level and gives both carriageways the same height', () => {
     const short = road([
       [70, 0],
