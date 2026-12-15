@@ -65,7 +65,7 @@ mkdirSync(stage, { recursive: true });
 mkdirSync(outDir, { recursive: true });
 
 const skip =
-  /(^|\/)(__tests__|__mocks__|__fixtures__|build|generated|\.cxx|\.DS_Store)(\/|$)|\.map$/;
+  /(^|\/)(__tests__|__mocks__|__fixtures__|_test_utilities|build|generated|\.cxx|\.DS_Store)(\/|$)|\.map$|\.test\.(js|d\.ts)$/;
 const copy = (from, to) => {
   if (!existsSync(from)) throw new Error(`Missing ${from}`);
   cpSync(from, join(stage, to), {

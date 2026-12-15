@@ -94,45 +94,111 @@ export default function App() {
 }
 ```
 
-## Sun shadows
+## 3D landmarks, trees and shadows
 
-Use the 3D style and add the `gebeta-shadows` layer just below the buildings:
+Start from a Gebeta 3D style. It already has the 3D buildings. Then use `transformStyle` to add the three Gebeta layers. Put this helper in `threeD.ts`:
 
-```tsx
-import { GebetaMap, getGebetaCoreVersion } from '@gebeta/react-native';
+```ts
+import { getGebetaCoreVersion } from '@gebeta/react-native';
 
+const MODELS_URL = 'https://tiles.gebeta.app/static/models/';
 const BUILDINGS = 'gebeta-buildings-3d';
+const NATURE = 'gebeta-nature-3d';
 
-function withShadows(style: Record<string, any>) {
-  const index = style.layers.findIndex((l: any) => l.id === BUILDINGS);
-  const source = style.sources[BUILDINGS];
-  // Without the 3D engine, keep the style's own flat shadows.
-  if (!getGebetaCoreVersion() || index === -1 || !source) return style;
+export type Landmark = {
+  id: string;
+  url: string;
+  lngLat: [number, number];
+  /** Ids of the plain buildings that this model replaces. */
+  buildings?: number[];
+};
 
-  for (const layer of style.layers) {
-    if (['gebeta-buildings-3d-shadow', 'gebeta-trees-shadow'].includes(layer.id)) {
-      layer.layout = { ...layer.layout, visibility: 'none' };
-    }
-  }
-  style.layers.splice(index, 0, {
-    id: 'gebeta-shadows',
-    type: 'gebeta-shadows',
-    properties: {
-      tiles: source.tiles[0],
-      sourceLayer: style.layers[index]['source-layer'],
-      tileMinzoom: source.minzoom ?? 14,
-      tileMaxzoom: source.maxzoom ?? 16,
-    },
-  });
-  return style;
+export async function loadLandmarks(): Promise<Landmark[]> {
+  const response = await fetch(`${MODELS_URL}models.json`);
+  return response.ok ? response.json() : [];
 }
 
+export function addThreeD(landmarks: Landmark[]) {
+  return (style: Record<string, any>) => {
+    // The Modern and Dark styles draw glass towers in a second buildings layer.
+    const buildings = style.layers.filter(
+      (l: any) => l.type === 'fill-extrusion' && l.source === BUILDINGS
+    );
+    if (!getGebetaCoreVersion() || buildings.length === 0) return style;
+
+    // Hide the plain buildings under the landmarks, and the style's flat shadows and trees.
+    const replaced = landmarks.flatMap(l => l.buildings ?? []);
+    const hide = ['!', ['in', ['id'], ['literal', replaced]]];
+    for (const layer of buildings) {
+      layer.filter = layer.filter ? ['all', layer.filter, hide] : hide;
+    }
+    for (const layer of style.layers) {
+      if (['gebeta-buildings-3d-shadow', 'gebeta-trees-shadow'].includes(layer.id)) {
+        layer.layout = { ...layer.layout, visibility: 'none' };
+      }
+      if (layer.id === 'gebeta-trees-flat') layer.maxzoom = 15.5;
+    }
+
+    const tiles = (source: string) => ({
+      tiles: style.sources[source].tiles[0],
+      tileMinzoom: style.sources[source].minzoom ?? 14,
+      tileMaxzoom: style.sources[source].maxzoom ?? 16,
+    });
+    const models = landmarks.map(({ id, url, lngLat }) => ({
+      id,
+      lngLat,
+      url: /^https?:/.test(url) ? url : MODELS_URL + url.replace(/^\.?\//, ''),
+    }));
+
+    // Landmarks and trees go above the buildings, shadows below them.
+    const last = style.layers.indexOf(buildings[buildings.length - 1]);
+    style.layers.splice(
+      last + 1,
+      0,
+      { id: 'landmarks', type: 'gebeta-model', properties: { minzoom: 14, models } },
+      {
+        id: 'trees',
+        type: 'gebeta-trees',
+        properties: { ...tiles(NATURE), sourceLayer: 'tree', minzoom: 15.3, fullzoom: 15.9 },
+      }
+    );
+    style.layers.splice(style.layers.indexOf(buildings[0]), 0, {
+      id: 'shadows',
+      type: 'gebeta-shadows',
+      properties: {
+        ...tiles(BUILDINGS),
+        sourceLayer: buildings[0]['source-layer'],
+        exclude: replaced,
+      },
+    });
+    return style;
+  };
+}
+```
+
+Load the landmarks before you show the map, because `transformStyle` runs once each time the style loads:
+
+```tsx
+import { useEffect, useMemo, useState } from 'react';
+import { GebetaMap } from '@gebeta/react-native';
+import { addThreeD, loadLandmarks, type Landmark } from './threeD';
+
 export default function App() {
+  const [landmarks, setLandmarks] = useState<Landmark[]>();
+  const transformStyle = useMemo(() => addThreeD(landmarks ?? []), [landmarks]);
+
+  useEffect(() => {
+    loadLandmarks()
+      .catch(() => [])
+      .then(setLandmarks);
+  }, []);
+
+  if (!landmarks) return null;
   return (
     <GebetaMap
       apiKey="your-api-key"
       styleUrl="https://tiles.gebeta.app/styles/standard/3d.json"
-      transformStyle={withShadows}
+      transformStyle={transformStyle}
       shadows={{ mode: 'system' }}
       center={[38.7553, 9.0135]}
       zoom={16.2}
@@ -142,6 +208,27 @@ export default function App() {
   );
 }
 ```
+
+To leave a layer out, remove it from the helper.
+
+### Styles
+
+| Style    | `styleUrl`                                                |
+| -------- | --------------------------------------------------------- |
+| Standard | `https://tiles.gebeta.app/styles/standard/3d.json`        |
+| Modern   | `https://tiles.gebeta.app/styles/standard/3d-modern.json` |
+| Dark     | `https://tiles.gebeta.app/styles/standard/3d-dark.json`   |
+
+Change `styleUrl` at any time. The map reloads and goes back to its `center` and `zoom`, so update those too if you want to stay in place.
+
+To match the colours to a style, add these to the layers' `properties`:
+
+- Trees: `top`, `bottom` and `trunk`. For Dark, use `#34a68a`, `#125c4e` and `#7a4636`.
+- Shadows: `color` and `opacity`. For Dark, use `#0b1a3a` and `0.5`.
+
+You can use your own style too. The helper needs its `gebeta-buildings-3d` source with a `fill-extrusion` layer, and its `gebeta-nature-3d` source. Your API key is only sent to `gebeta.app` addresses.
+
+### Shadow settings
 
 `shadows` can change at any time:
 
@@ -153,7 +240,7 @@ export default function App() {
 | `{ mode: 'sun', azimuth, altitude }`    | Places the sun directly, in degrees                               |
 | `opacity`, `color`                      | Shadow darkness (0 to 1) and colour (`#rrggbb`)                   |
 
-The [3D page of the example app](https://github.com/AfriGebeta/Gebeta-SDK-JS/blob/main/apps/react-native/src/pages/ThreeD.tsx) also adds the landmark and tree layers.
+The [3D page of the example app](https://github.com/AfriGebeta/Gebeta-SDK-JS/blob/beta/2.0/apps/react-native/src/pages/ThreeD.tsx) also has a landmark tour and time controls.
 
 ## Licences
 
