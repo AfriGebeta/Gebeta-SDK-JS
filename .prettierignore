@@ -7,3 +7,6 @@ coverage
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
+
+# Written by changesets
+.changeset/pre.json
