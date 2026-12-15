@@ -25,10 +25,12 @@ import LocationPage from './src/pages/Location';
 import Clustering from './src/pages/Clustering';
 import Fencing from './src/pages/Fencing';
 import Navigation from './src/pages/Navigation';
+import ThreeD from './src/pages/ThreeD';
 import { getAuth, type Auth } from './src/config';
 
 type Page =
   | 'home'
+  | 'threed'
   | 'directions'
   | 'location'
   | 'clustering'
@@ -72,6 +74,11 @@ function AppContent() {
             onPress={() => setPage('home')}
           />
           <Tab
+            label="3D"
+            active={page === 'threed'}
+            onPress={() => setPage('threed')}
+          />
+          <Tab
             label="Directions"
             active={page === 'directions'}
             onPress={() => setPage('directions')}
@@ -111,6 +118,8 @@ function AppContent() {
               store.
             </Text>
           </View>
+        ) : page === 'threed' ? (
+          auth && <ThreeD auth={auth} />
         ) : page === 'directions' ? (
           auth && <Directions auth={auth} />
         ) : page === 'location' ? (

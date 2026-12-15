@@ -1,5 +1,6 @@
 export { GebetaMap } from './GebetaMap';
-export type { GebetaMapProps } from './GebetaMap';
+export type { GebetaMapProps, GebetaShadowOptions } from './GebetaMap';
+export { getGebetaCoreVersion } from './utils/nativeCore';
 
 export {
   GebetaMapContext,

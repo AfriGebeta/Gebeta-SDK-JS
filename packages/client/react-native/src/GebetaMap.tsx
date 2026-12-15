@@ -24,10 +24,38 @@ import { createPlatform, type PlatformContext } from './adapters/createPlatform'
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
 import { MarkerRenderer } from './adapters/MarkerRenderer';
 import { fetchSignedStyle } from './utils/signStyle';
+import { dropUnsupportedLayers, getGebetaCoreVersion, warnStockCore } from './utils/nativeCore';
 
 const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
 const LOGO_URI = 'https://tiles.gebeta.app/static/glogo.svg';
 const LOGO_LINK = 'https://gebetamaps.com';
+
+/** Extra map methods of our MapLibre fork; absent from the stock package. */
+type GebetaCoreMapRef = MapRef & { setGebetaShadows?: (json: string) => Promise<void> };
+
+/**
+ * Sun shadows of the Gebeta native core's `gebeta-shadows` style layer (2.x).
+ * Fields left out keep the values from the style.
+ */
+export interface GebetaShadowOptions {
+  /** Turn shadows on or off. */
+  enabled?: boolean;
+  /**
+   * Where the sun comes from: `system` (device clock and map centre, the default), `time` (the
+   * `time` below at the map centre) or `sun` (`azimuth` / `altitude` directly).
+   */
+  mode?: 'system' | 'time' | 'sun';
+  /** Mode `time`: the moment to light the map for. */
+  time?: Date | number;
+  /** Mode `sun`: degrees clockwise from north. */
+  azimuth?: number;
+  /** Mode `sun`: degrees above the horizon (shadows fade out near 0 and are off below). */
+  altitude?: number;
+  /** Darkness of a shadow, 0–1 (default 0.3). */
+  opacity?: number;
+  /** Shadow colour, `#rrggbb`. */
+  color?: string;
+}
 
 export interface GebetaMapProps {
   /** @deprecated Use `auth` instead. */
@@ -35,7 +63,17 @@ export interface GebetaMapProps {
   auth?: API.Auth.Types.ServiceAccountAuth;
   center?: [number, number];
   zoom?: number;
+  /** Initial camera pitch in degrees (0 = top-down). */
+  pitch?: number;
   styleUrl?: string;
+  /**
+   * Optional hook to edit the signed style JSON before it is handed to the native map, e.g. to
+   * insert Gebeta-native layer types (`gebeta-model`) or adjust filters. Called once per load.
+   * Gebeta-native layers are dropped when the app runs on stock MapLibre.
+   */
+  transformStyle?: (style: Record<string, any>) => Record<string, any>;
+  /** Sun shadows (needs a `gebeta-shadows` layer in the style, e.g. via `transformStyle`). No effect on stock MapLibre. */
+  shadows?: GebetaShadowOptions;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
   onLoad?: () => void;
@@ -55,7 +93,10 @@ export function GebetaMap({
   auth: authProp,
   center = [38.74, 9.02],
   zoom = 12,
+  pitch,
   styleUrl,
+  transformStyle,
+  shadows,
   style,
   children,
   onLoad,
@@ -67,6 +108,34 @@ export function GebetaMap({
 
   const mapRef = useRef<MapRef | null>(null);
   const cameraRef = useRef<CameraRef | null>(null);
+  const [styleReady, setStyleReady] = useState(false);
+
+  // Sun shadows: send the settings once the style is up and whenever they change. With the live
+  // clock, re-send once a minute so the native layer repaints and moves the sun.
+  const shadowsJson = useMemo(() => {
+    if (!shadows) return null;
+    const { time, ...rest } = shadows;
+    return JSON.stringify({
+      ...rest,
+      ...(time !== undefined ? { time: time instanceof Date ? time.getTime() : time } : {}),
+    });
+  }, [shadows]);
+  const liveSun = !!shadows && shadows.enabled !== false && (shadows.mode ?? 'system') === 'system';
+  useEffect(() => {
+    if (!styleReady || !shadowsJson) return;
+    if (!getGebetaCoreVersion()) {
+      warnStockCore('The `shadows` prop');
+      return;
+    }
+    const send = () => {
+      const map = mapRef.current as GebetaCoreMapRef | null;
+      map?.setGebetaShadows?.(shadowsJson).catch(() => {});
+    };
+    send();
+    if (!liveSun) return;
+    const timer = setInterval(send, 60_000);
+    return () => clearInterval(timer);
+  }, [styleReady, shadowsJson, liveSun]);
 
   const auth = useMemo(
     () => resolveAuth({ apiKey, auth: authProp }),
@@ -80,6 +149,7 @@ export function GebetaMap({
 
     setLoadError(null);
     setSignedStyleJson(null);
+    setStyleReady(false);
 
     fetchSignedStyle(resolvedStyleUrl, transform, controller.signal)
       .then(json => {
@@ -89,7 +159,11 @@ export function GebetaMap({
           zoom,
         });
         setContextValue({ platform });
-        setSignedStyleJson(json);
+        setSignedStyleJson(
+          dropUnsupportedLayers(
+            transformStyle ? JSON.stringify(transformStyle(JSON.parse(json))) : json
+          )
+        );
         onLoad?.();
       })
       .catch(error => {
@@ -116,6 +190,7 @@ export function GebetaMap({
   }, [contextValue]);
 
   const handleStyleLoaded = useCallback(() => {
+    setStyleReady(true);
     const handle = contextValue?.platform.mapHandle;
     if (!handle) return;
     handle.styleLoaded = true;
@@ -174,7 +249,7 @@ export function GebetaMap({
                 cameraRef.current = ref;
                 attachRefs();
               }}
-              initialViewState={{ center, zoom }}
+              initialViewState={{ center, zoom, ...(pitch !== undefined ? { pitch } : {}) }}
             />
             <MapSpecRenderer store={contextValue.platform.mapHandle.store} />
             <MarkerRenderer store={contextValue.platform.markerStore} />
