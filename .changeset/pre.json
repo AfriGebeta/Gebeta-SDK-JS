@@ -17,5 +17,7 @@
     "@gebeta/create": "1.2.0",
     "@gebeta/node": "3.3.0"
   },
-  "changesets": []
+  "changesets": [
+    "react-native-3d"
+  ]
 }
