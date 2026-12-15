@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   PMREMGenerator,
+  RepeatWrapping,
   Scene,
   SphereGeometry,
   Vector3,
@@ -23,6 +24,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { API } from '@gebeta/api';
 import { BUILDINGS_3D_LAYER_IDS, BUILDINGS_3D_SOURCE_ID } from '@gebeta/core';
 import { HOTSPOT_DEFAULTS, Hotspots } from './hotspots';
+import { makeDrive, poseAt } from './drive';
+import type { Drive } from './drive';
 import type { HotspotOptions } from './hotspots';
 import { drawPicture } from './picture';
 
@@ -70,6 +73,19 @@ export interface Landmark {
   facing?: number;
   /** URL of a picture for its hotspot, instead of one drawn from the model */
   image?: string;
+  /**
+   * A route `[lng, lat][]` the model drives along, front first, such as a bus in its lane. It starts
+   * over at the beginning when it reaches the end. Where it is depends only on the clock, so every map
+   * shows it in the same place. `lngLat` and `bearing` still say where it is before it starts moving
+   * (and where SDKs without driving show it). Use with `replaceBuilding: false`.
+   */
+  path?: [number, number][];
+  /** Meters per second along `path` (default 8, about 30 km/h) */
+  speed?: number;
+  /** Meters along `path` at 00:00 UTC on 1 January 1970: spreads several models over one route (default 0) */
+  start?: number;
+  /** Meters between its front and rear axles, the points that follow `path` (default 6) */
+  wheelbase?: number;
 }
 
 export interface LandmarksLayerOptions {
@@ -164,6 +180,10 @@ interface Placed {
   radius: number;
   /** On the map, not just loaded */
   revealed: boolean;
+  /** Textures of its scrolling signs (material `marquee`) */
+  marquees: Texture[];
+  /** Its route, when it drives */
+  drive: Drive | null;
 }
 
 const EARTH_CIRCUMFERENCE = 40075016.686;
@@ -175,6 +195,21 @@ const LOAD_DISTANCE = 3000;
 /** Parts thinner than a pixel flicker. Those with a material named `detail` show from this zoom. */
 const DETAIL_ZOOM = 17.4;
 const DETAIL_MATERIAL = 'detail';
+/**
+ * A model's dot-matrix signs scroll: the texture of a material named `marquee` slides left one dot
+ * (`MARQUEE_DOT` pixels of it) every `MARQUEE_STEP_MS` and wraps round. Only from close by, and only
+ * for models within `MARQUEE_DISTANCE` meters of the center of the map, so the map otherwise stays idle.
+ */
+const MARQUEE_MATERIAL = 'marquee';
+const MARQUEE_DOT = 7;
+const MARQUEE_STEP_MS = 45;
+const MARQUEE_ZOOM = 18.5;
+const MARQUEE_DISTANCE = 400;
+/** Driving models move from this zoom (below it they are dots), at this many frames per second. */
+const DRIVE_ZOOM = 15.5;
+const DRIVE_FPS = 30;
+const DRIVE_SPEED = 8;
+const DRIVE_WHEELBASE = 6;
 const RISE_MS = 450;
 /**
  * A click on a hotspot flies to where the landmark fills `share` of the map, with its foot `offset`
@@ -296,8 +331,11 @@ export class LandmarksLayer {
   private loadNearby = (): void => {
     if (this.waiting.length === 0 || this.map.getZoom() < MIN_ZOOM) return;
     const { lng, lat } = this.map.getCenter();
+    // a driving model may come from afar: near when its route is
     const isNear = (landmark: Landmark) =>
-      metersBetween(landmark.lngLat, [lng, lat]) < LOAD_DISTANCE;
+      (landmark.path ?? [landmark.lngLat]).some(
+        point => metersBetween(point, [lng, lat]) < LOAD_DISTANCE
+      );
     const near = this.waiting.filter(isNear);
     this.waiting = this.waiting.filter(landmark => !near.includes(landmark));
     if (near.length === 0) return;
@@ -332,10 +370,17 @@ export class LandmarksLayer {
     this.position(group, landmark);
     this.scene.add(group);
     const details: Object3D[] = [];
+    const marquees: Texture[] = [];
     group.traverse(node => {
       const { material } = node as Mesh;
       if (material && !Array.isArray(material) && material.name === DETAIL_MATERIAL) {
         details.push(node);
+      }
+      const map = (material as MeshStandardMaterial | undefined)?.map;
+      if (material && !Array.isArray(material) && material.name === MARQUEE_MATERIAL && map) {
+        map.wrapS = RepeatWrapping;
+        map.needsUpdate = true;
+        marquees.push(map);
       }
     });
     const box = new Box3().setFromObject(group);
@@ -348,7 +393,17 @@ export class LandmarksLayer {
       top: box.max.y,
       radius: Math.max(size.x, size.y, size.z) / 2,
       revealed: false,
+      marquees,
+      drive: landmark.path
+        ? makeDrive(
+            landmark.path,
+            landmark.speed ?? DRIVE_SPEED,
+            landmark.start ?? 0,
+            landmark.wheelbase ?? DRIVE_WHEELBASE
+          )
+        : null,
     };
+    this.drive(placed, Date.now() / 1000);
     this.placed.set(landmark.id, placed);
     this.applyGlow(group);
     return placed;
@@ -507,9 +562,77 @@ export class LandmarksLayer {
     this.hotspots.update(anchors);
   }
 
+  private marqueeTimer: ReturnType<typeof setTimeout> | null = null;
+  private driveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private drive({ drive, group }: Placed, seconds: number): void {
+    if (!drive) return;
+    const pose = poseAt(drive, seconds, point => this.toLocal(point));
+    group.position.x = pose.x;
+    group.position.z = pose.z;
+    group.rotation.y = pose.rotation;
+  }
+
+  /**
+   * Move the driving models to where the clock says they are. While some are on the map near its
+   * center and big enough to see move, ask for the next frame.
+   */
+  private driveModels(): void {
+    const driving = [...this.placed.values()].filter(({ drive }) => drive);
+    if (driving.length === 0) return;
+    const seconds = Date.now() / 1000;
+    driving.forEach(placed => this.drive(placed, seconds));
+    if (this.driveTimer || this.map.getZoom() < DRIVE_ZOOM) return;
+    const { lng, lat } = this.map.getCenter();
+    const [cx, cz] = this.toLocal([lng, lat]);
+    const near = driving.some(
+      ({ group }) =>
+        group.visible && Math.hypot(group.position.x - cx, group.position.z - cz) < LOAD_DISTANCE
+    );
+    if (!near) return;
+    this.driveTimer = setTimeout(() => {
+      this.driveTimer = null;
+      if (!this.destroyed) this.map.triggerRepaint();
+    }, 1000 / DRIVE_FPS);
+  }
+
+  /** Move the scrolling signs near the center of the map on to the current dot, and ask for the next frame. */
+  private scrollMarquees(): void {
+    if (this.marqueeTimer || this.map.getZoom() < MARQUEE_ZOOM) return;
+    const center = this.map.getCenter();
+    const kx = METERS_PER_DEGREE_LAT * Math.cos((center.lat * Math.PI) / 180);
+    const near = [...this.placed.values()].filter(({ marquees, group, landmark }) => {
+      if (marquees.length === 0 || !group.visible) return false;
+      const dx = (landmark.lngLat[0] - center.lng) * kx;
+      const dy = (landmark.lngLat[1] - center.lat) * METERS_PER_DEGREE_LAT;
+      return Math.hypot(dx, dy) < MARQUEE_DISTANCE;
+    });
+    if (near.length === 0) return;
+    const now = performance.now();
+    const step = Math.floor(now / MARQUEE_STEP_MS);
+    near.forEach(({ marquees }) =>
+      marquees.forEach(texture => {
+        const width = (texture.image as { width?: number } | undefined)?.width ?? 0;
+        const steps = Math.max(1, Math.round(width / MARQUEE_DOT));
+        texture.offset.x = (step % steps) / steps;
+      })
+    );
+    this.marqueeTimer = setTimeout(
+      () => {
+        this.marqueeTimer = null;
+        if (!this.destroyed) this.map.triggerRepaint();
+      },
+      MARQUEE_STEP_MS - (now % MARQUEE_STEP_MS)
+    );
+  }
+
   /** Remove every landmark, the custom layer and its listeners. */
   destroy(): void {
     this.destroyed = true;
+    if (this.marqueeTimer) clearTimeout(this.marqueeTimer);
+    this.marqueeTimer = null;
+    if (this.driveTimer) clearTimeout(this.driveTimer);
+    this.driveTimer = null;
     [...this.placed.keys()].forEach(id => this.remove(id));
     this.map.off('style.load', this.onStyleLoad);
     this.map.off('idle', this.findReplacedBuildings);
@@ -536,12 +659,16 @@ export class LandmarksLayer {
     return { x, y, scale: metersToMercator(lngLat[1]) };
   }
 
+  /** `[east, south]` meters from the layer's origin */
+  private toLocal(lngLat: [number, number]): [number, number] {
+    const origin = this.origin!;
+    const { x, y } = toMercator(lngLat);
+    return [(x - origin.x) / origin.scale, (y - origin.y) / origin.scale];
+  }
+
   /** Place a model in the layer's local frame: meters, +X east, +Y up, -Z north. */
   private position(group: Group, landmark: Landmark): void {
-    const origin = this.origin!;
-    const { x, y } = toMercator(landmark.lngLat);
-    const east = (x - origin.x) / origin.scale;
-    const south = (y - origin.y) / origin.scale;
+    const [east, south] = this.toLocal(landmark.lngLat);
     group.position.set(east, landmark.altitude ?? 0, south);
     group.rotation.y = (-(landmark.bearing ?? 0) * Math.PI) / 180;
     group.scale.setScalar(landmark.scale ?? 1);
@@ -663,6 +790,8 @@ export class LandmarksLayer {
         }
         if (this.hotspots) this.addNextHotspot(this.renderer);
         this.showDetails(this.map.getZoom() >= DETAIL_ZOOM);
+        this.scrollMarquees();
+        this.driveModels();
         const { x, y, scale } = this.origin;
         const local = new Matrix4()
           .makeTranslation(x, y, 0)
