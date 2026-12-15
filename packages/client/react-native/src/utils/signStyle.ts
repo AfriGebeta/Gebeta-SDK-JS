@@ -1,4 +1,4 @@
-import type { TileTransformFn } from '@gebeta/core';
+import type { StyleSpec, TileTransformFn } from '@gebeta/core';
 
 /**
  * Fetch a MapLibre style.json and rewrite all tile URLs through the transform.
@@ -12,7 +12,8 @@ import type { TileTransformFn } from '@gebeta/core';
 export async function fetchSignedStyle(
   styleUrl: string,
   transform: TileTransformFn,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  transformStyle?: (style: StyleSpec) => StyleSpec
 ): Promise<string> {
   const signedStyleRequest = transform(styleUrl);
   const response = await fetch(signedStyleRequest.url, {
@@ -22,8 +23,10 @@ export async function fetchSignedStyle(
   if (!response.ok) {
     throw new Error(`Failed to fetch style.json (${response.status} ${response.statusText})`);
   }
-  const style = await response.json();
-  rewriteTileUrls(style, transform);
+  // Transform before signing so sources the transform adds are signed too.
+  const fetched: StyleSpec = await response.json();
+  const style = transformStyle ? transformStyle(fetched) : fetched;
+  rewriteTileUrls(style as StyleJson, transform);
   return JSON.stringify(style);
 }
 
