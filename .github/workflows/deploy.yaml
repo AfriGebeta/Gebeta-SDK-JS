@@ -16,6 +16,7 @@ on:
         options:
           - assets
           - npm
+          - react-native-beta # run it from a beta/* branch
         default: 'assets'
 
 jobs:
@@ -81,7 +82,8 @@ jobs:
   deploy-npm:
     name: Release All SDKs to npm + CDN
     runs-on: ubuntu-latest
-    if: inputs.target == 'npm'
+    # Beta branches have prerelease versions: use the react-native-beta target there.
+    if: inputs.target == 'npm' && !startsWith(github.ref, 'refs/heads/beta/')
     permissions:
       contents: write
       id-token: write # npm Trusted Publishing (OIDC)
@@ -208,3 +210,99 @@ jobs:
           echo "  https://tiles.gebeta.app/static/releases/$RELEASE_VERSION/gebeta-maps.umd.js  (pinned)"
           echo "  https://tiles.gebeta.app/static/v$MAJOR/gebeta-maps.umd.js                    (major)"
           echo "  https://tiles.gebeta.app/static/current/gebeta-maps.umd.js                    (latest)"
+
+  # Releases @gebeta/react-native only, with our MapLibre fork inside, under the npm tag `beta`.
+  # The other packages, the `latest` tag and the CDN are not touched. See BUILD.md.
+  deploy-react-native-beta:
+    name: Release React Native beta to npm
+    runs-on: ubuntu-latest
+    if: inputs.target == 'react-native-beta' && startsWith(github.ref, 'refs/heads/beta/')
+    permissions:
+      contents: write
+      id-token: write # npm Trusted Publishing (OIDC)
+
+    steps:
+      - name: Check deploy permission
+        run: |
+          ALLOWED="${{ vars.DEPLOY_ALLOWED_ACTORS }}"
+          if [ -z "$ALLOWED" ]; then
+            echo "DEPLOY_ALLOWED_ACTORS variable is not set. Configure it in Settings > Variables."
+            exit 1
+          fi
+          for u in $ALLOWED; do
+            [ "$u" = "${{ github.actor }}" ] && exit 0
+          done
+          echo "Deploy is restricted to GitHub users: $ALLOWED"
+          echo "Current user (github.actor): ${{ github.actor }}"
+          exit 1
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      # Trusted Publishing needs npm >= 11.5.1
+      - name: Install npm 11
+        run: npm install -g npm@11.6.2
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Verify npm auth
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "No NPM_TOKEN secret: relying on npm Trusted Publishing."
+            exit 0
+          fi
+          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
+          npm whoami || { echo "NPM_TOKEN is expired or invalid."; exit 1; }
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # Changesets is in pre mode on this branch: 2.0.0-beta.0, then beta.1, and so on.
+      # Without new changesets the version stays the same, which retries a failed publish.
+      - name: Bump version
+        run: yarn version:packages
+
+      # The fork and its Android and iOS engines are built on a Mac and attached to a GitHub release.
+      - name: Download the native core
+        run: |
+          CHECKSUM="$GITHUB_WORKSPACE/packages/client/react-native/native-core.sha256"
+          FILE=$(awk '{print $2}' "$CHECKSUM")
+          gh release download "${FILE%.tgz}" --pattern "$FILE" --dir "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && sha256sum -c "$CHECKSUM")
+          mkdir "$RUNNER_TEMP/native-core"
+          tar -xzf "$RUNNER_TEMP/$FILE" -C "$RUNNER_TEMP/native-core" --strip-components 1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pack
+        run: |
+          VERSION=$(node -p "require('./packages/client/react-native/package.json').version")
+          NATIVE_CORE_DIR="$RUNNER_TEMP/native-core" node scripts/pack-rn-beta.mjs "$VERSION" "$RUNNER_TEMP/packs"
+
+      - name: Commit version bump
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --staged --quiet || git commit -m "chore: release React Native beta [skip ci]"
+          git push
+
+      - name: Publish to npm
+        run: |
+          VERSION=$(node -p "require('./packages/client/react-native/package.json').version")
+          if npm view "@gebeta/react-native@$VERSION" version >/dev/null 2>&1; then
+            echo "@gebeta/react-native@$VERSION already published, skipping"
+            exit 0
+          fi
+          npm publish "$RUNNER_TEMP/packs/gebeta-react-native-$VERSION.tgz" --tag beta --access public

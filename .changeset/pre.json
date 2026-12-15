@@ -1,0 +1,21 @@
+{
+  "mode": "pre",
+  "tag": "beta",
+  "initialVersions": {
+    "node-auth-example": "0.0.1",
+    "node-geocoding-example": "0.0.1",
+    "react-example": "0.0.1",
+    "gebeta-rn-example": "0.0.3",
+    "svelte-example": "0.0.1",
+    "gebeta-docs": "0.0.0",
+    "@gebeta/api": "3.3.0",
+    "@gebeta/maps-assets": "0.1.0",
+    "@gebeta/js": "3.3.0",
+    "@gebeta/react": "3.3.0",
+    "@gebeta/react-native": "1.1.1",
+    "@gebeta/core": "3.3.0",
+    "@gebeta/create": "1.2.0",
+    "@gebeta/node": "3.3.0"
+  },
+  "changesets": []
+}

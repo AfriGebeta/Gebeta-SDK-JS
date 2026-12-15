@@ -21,6 +21,9 @@
  * Usage (from the repo root, with gebeta-react-native-core checked out next to this repo and its
  * dependencies installed):
  *   node scripts/pack-rn-beta.mjs 2.0.0-beta.0 [output dir]
+ *
+ * Releases run this in the Deploy workflow (target react-native-beta), where NATIVE_CORE_DIR points
+ * at the fork as attached to a GitHub release. See "React Native beta" in BUILD.md.
  */
 
 import { execFileSync } from 'child_process';
@@ -45,14 +48,16 @@ if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version ?? '')) {
 }
 
 const sdk = join(root, 'packages/client/react-native');
-const fork = join(root, '../gebeta-react-native-core/package');
+// In CI: the unpacked native-core release asset, which is already built.
+const prebuilt = process.env.NATIVE_CORE_DIR;
+const fork = resolve(prebuilt ?? join(root, '../gebeta-react-native-core/package'));
 const outDir = resolve(outArg ?? join(root, 'build/beta'));
 const stage = join(root, 'build/beta-stage');
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 
-run('node', ['scripts/check-native-core.js'], fork);
-run(join(fork, 'node_modules/.bin/bob'), ['build'], fork);
+if (!prebuilt) run('node', ['scripts/check-native-core.js'], fork);
+if (!prebuilt) run(join(fork, 'node_modules/.bin/bob'), ['build'], fork);
 run('yarn', ['workspace', '@gebeta/react-native', 'build'], root);
 
 rmSync(stage, { recursive: true, force: true });
@@ -78,7 +83,7 @@ copy(join(fork, 'lib'), 'maplibre/lib');
 for (const name of ['android', 'ios', 'licenses', 'NOTICE.md', 'MapLibreReactNative.podspec']) {
   copy(join(fork, name), name);
 }
-copy(join(fork, '../LICENSE.md'), 'licenses/maplibre-react-native.md');
+copy(join(fork, prebuilt ? 'LICENSE.md' : '../LICENSE.md'), 'licenses/maplibre-react-native.md');
 copy(join(sdk, 'README.beta.md'), 'README.md');
 
 // ---- Point the SDK's imports at the copies ------------------------------------------------------

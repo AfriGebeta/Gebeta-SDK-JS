@@ -99,3 +99,13 @@ This runs:
 ```bash
 npm run clean
 ```
+
+## React Native beta
+
+`beta/*` branches release `@gebeta/react-native` 2.x under the npm tag `beta`, with our MapLibre fork inside. Changesets is in pre mode there, so versions go `2.0.0-beta.0`, `2.0.0-beta.1` and so on.
+
+1. Describe the change with `yarn changeset`, and pick only `@gebeta/react-native`.
+2. If the fork or its engines changed, run `npm pack` in `gebeta-react-native-core/package` and rename the file to `native-core-<n>.tgz`. Attach it to a GitHub prerelease with the tag `native-core-<n>`, and put its SHA-256 and file name in `packages/client/react-native/native-core.sha256`. Never replace a file that was already released.
+3. Push the branch. Then run the **Deploy** workflow from that branch with the target `react-native-beta`.
+
+Before merging into `main`, run `yarn changeset pre exit`.
