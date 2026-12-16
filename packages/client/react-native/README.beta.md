@@ -94,9 +94,9 @@ export default function App() {
 }
 ```
 
-## 3D landmarks, trees and shadows
+## 3D landmarks, trees, shadows, bridges and light rail
 
-Start from a Gebeta 3D style. It already has the 3D buildings. Then use `transformStyle` to add the three Gebeta layers. Put this helper in `threeD.ts`:
+Start from a Gebeta 3D style. It already has the 3D buildings. Then use `transformStyle` to add the Gebeta layers. Put this helper in `threeD.ts`:
 
 ```ts
 import { getGebetaCoreVersion } from '@gebeta/react-native';
@@ -104,6 +104,8 @@ import { getGebetaCoreVersion } from '@gebeta/react-native';
 const MODELS_URL = 'https://tiles.gebeta.app/static/models/';
 const BUILDINGS = 'gebeta-buildings-3d';
 const NATURE = 'gebeta-nature-3d';
+/** The style's flat bridges. The 3D ones take over from zoom 15. */
+const FLAT_BRIDGE = /^(road|lane|edge-line)-.*-bridge$|^bridge-railing-/;
 
 export type Landmark = {
   id: string;
@@ -118,7 +120,8 @@ export async function loadLandmarks(): Promise<Landmark[]> {
   return response.ok ? response.json() : [];
 }
 
-export function addThreeD(landmarks: Landmark[]) {
+/** `theme` colours the bridges and the rail: 'light' for Standard, 'modern' or 'dark'. */
+export function addThreeD(landmarks: Landmark[], theme = 'light') {
   return (style: Record<string, any>) => {
     // The Modern and Dark styles draw glass towers in a second buildings layer.
     const buildings = style.layers.filter(
@@ -137,6 +140,7 @@ export function addThreeD(landmarks: Landmark[]) {
         layer.layout = { ...layer.layout, visibility: 'none' };
       }
       if (layer.id === 'gebeta-trees-flat') layer.maxzoom = 15.5;
+      if (FLAT_BRIDGE.test(layer.id)) layer.maxzoom = 15;
     }
 
     const tiles = (source: string) => ({
@@ -150,11 +154,21 @@ export function addThreeD(landmarks: Landmark[]) {
       url: /^https?:/.test(url) ? url : MODELS_URL + url.replace(/^\.?\//, ''),
     }));
 
-    // Landmarks and trees go above the buildings, shadows below them.
+    // Shadows go below the buildings, everything else above them.
     const last = style.layers.indexOf(buildings[buildings.length - 1]);
     style.layers.splice(
       last + 1,
       0,
+      {
+        id: 'bridges',
+        type: 'gebeta-bridges',
+        properties: { ...tiles('roads'), sourceLayer: 'transportation', theme },
+      },
+      {
+        id: 'light-rail',
+        type: 'gebeta-rail',
+        properties: { url: `${MODELS_URL}lrt.json`, theme },
+      },
       { id: 'landmarks', type: 'gebeta-model', properties: { minzoom: 14, models } },
       {
         id: 'trees',
@@ -225,6 +239,7 @@ To match the colours to a style, add these to the layers' `properties`:
 
 - Trees: `top`, `bottom` and `trunk`. For Dark, use `#34a68a`, `#125c4e` and `#7a4636`.
 - Shadows: `color` and `opacity`. For Dark, use `#0b1a3a` and `0.5`.
+- Bridges and light rail: `theme`. Use `light` for Standard, `modern` or `dark`.
 
 You can use your own style too. The helper needs its `gebeta-buildings-3d` source with a `fill-extrusion` layer, and its `gebeta-nature-3d` source. Your API key is only sent to `gebeta.app` addresses.
 
@@ -240,6 +255,18 @@ You can use your own style too. The helper needs its `gebeta-buildings-3d` sourc
 | `{ mode: 'sun', azimuth, altitude }`    | Places the sun directly, in degrees                               |
 | `opacity`, `color`                      | Shadow darkness (0 to 1) and colour (`#rrggbb`)                   |
 
+### Light rail
+
+The trains follow a typical timetable on the device's clock. They are not live positions. Set `trains` in the `light-rail` layer's `properties`:
+
+| `trains`             | Effect                                                          |
+| -------------------- | --------------------------------------------------------------- |
+| `'moving'` (default) | Trains run. The map redraws while a moving train is in view     |
+| `'still'`            | Trains only change place when the map redraws. Default on `low` |
+| `'off'`              | Only the line and its stations                                  |
+
+Moving trains use the most power of all the 3D features, because each step redraws the map. Use `still` where battery matters more.
+
 ### Quality
 
 3D uses memory and battery. `quality` sets how much, and can change at any time:
@@ -248,13 +275,13 @@ You can use your own style too. The helper needs its `gebeta-buildings-3d` sourc
 <GebetaMap quality="low" ... />
 ```
 
-| `quality`            | Landmarks loaded at once | Largest texture | Trees | Shadows |
-| -------------------- | ------------------------ | --------------- | ----- | ------- |
-| `'low'`              | 12                       | 512 px          | Few   | Softer  |
-| `'medium'` (default) | 24                       | 1024 px         | More  | Medium  |
-| `'high'`             | 64                       | 2048 px         | All   | Sharp   |
+| `quality`            | Landmarks loaded at once | Largest texture | Trees | Shadows | Trains                |
+| -------------------- | ------------------------ | --------------- | ----- | ------- | --------------------- |
+| `'low'`              | 12                       | 512 px          | Few   | Softer  | Still                 |
+| `'medium'` (default) | 24                       | 1024 px         | More  | Medium  | Up to 15 fps          |
+| `'high'`             | 64                       | 2048 px         | All   | Sharp   | Up to 30 fps, shadows |
 
-Landmarks load as they come into view, and are freed when they are far away. The map only redraws when something changes, so a still map uses almost no power.
+Landmarks load as they come into view, and are freed when they are far away. The map only redraws when something changes, so a still map with no moving train in view uses almost no power.
 
 The [3D page of the example app](https://github.com/AfriGebeta/Gebeta-SDK-JS/blob/beta/2.0/apps/react-native/src/pages/ThreeD.tsx) also has a landmark tour and time controls.
 

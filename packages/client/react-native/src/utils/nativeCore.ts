@@ -4,7 +4,13 @@ import * as MapLibre from '@maplibre/maplibre-react-native';
  * Style layer types that only exist in the Gebeta build of MapLibre Native. A stock core rejects
  * layer types it does not know.
  */
-const GEBETA_LAYER_TYPES = ['gebeta-model', 'gebeta-trees', 'gebeta-shadows'];
+const GEBETA_LAYER_TYPES = [
+  'gebeta-model',
+  'gebeta-trees',
+  'gebeta-shadows',
+  'gebeta-bridges',
+  'gebeta-rail',
+];
 
 /**
  * The version of the Gebeta native core the app runs on, or `null` on stock MapLibre.
