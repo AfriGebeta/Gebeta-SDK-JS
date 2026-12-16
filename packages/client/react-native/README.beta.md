@@ -240,6 +240,22 @@ You can use your own style too. The helper needs its `gebeta-buildings-3d` sourc
 | `{ mode: 'sun', azimuth, altitude }`    | Places the sun directly, in degrees                               |
 | `opacity`, `color`                      | Shadow darkness (0 to 1) and colour (`#rrggbb`)                   |
 
+### Quality
+
+3D uses memory and battery. `quality` sets how much, and can change at any time:
+
+```tsx
+<GebetaMap quality="low" ... />
+```
+
+| `quality`            | Landmarks loaded at once | Largest texture | Trees | Shadows |
+| -------------------- | ------------------------ | --------------- | ----- | ------- |
+| `'low'`              | 12                       | 512 px          | Few   | Softer  |
+| `'medium'` (default) | 24                       | 1024 px         | More  | Medium  |
+| `'high'`             | 64                       | 2048 px         | All   | Sharp   |
+
+Landmarks load as they come into view, and are freed when they are far away. The map only redraws when something changes, so a still map uses almost no power.
+
 The [3D page of the example app](https://github.com/AfriGebeta/Gebeta-SDK-JS/blob/beta/2.0/apps/react-native/src/pages/ThreeD.tsx) also has a landmark tour and time controls.
 
 ## Licences

@@ -24,7 +24,13 @@ import { createPlatform, type PlatformContext } from './adapters/createPlatform'
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
 import { MarkerRenderer } from './adapters/MarkerRenderer';
 import { fetchSignedStyle } from './utils/signStyle';
-import { dropUnsupportedLayers, getGebetaCoreVersion, warnStockCore } from './utils/nativeCore';
+import {
+  applyQuality,
+  dropUnsupportedLayers,
+  getGebetaCoreVersion,
+  warnStockCore,
+  type GebetaMapQuality,
+} from './utils/nativeCore';
 
 const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
 const LOGO_URI = 'https://tiles.gebeta.app/static/glogo.svg';
@@ -74,6 +80,12 @@ export interface GebetaMapProps {
   transformStyle?: (style: Record<string, any>) => Record<string, any>;
   /** Sun shadows (needs a `gebeta-shadows` layer in the style, e.g. via `transformStyle`). No effect on stock MapLibre. */
   shadows?: GebetaShadowOptions;
+  /**
+   * How much memory and power the 3D landmarks, trees and shadows may use (default `medium`).
+   * `low` suits older phones: fewer landmarks and trees, smaller textures, softer shadows. Can
+   * change at any time. No effect on stock MapLibre.
+   */
+  quality?: GebetaMapQuality;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
   onLoad?: () => void;
@@ -97,6 +109,7 @@ export function GebetaMap({
   styleUrl,
   transformStyle,
   shadows,
+  quality = 'medium',
   style,
   children,
   onLoad,
@@ -104,6 +117,10 @@ export function GebetaMap({
 }: GebetaMapProps): ReactNode {
   const [contextValue, setContextValue] = useState<{ platform: PlatformContext } | null>(null);
   const [signedStyleJson, setSignedStyleJson] = useState<string | null>(null);
+  const mapStyleJson = useMemo(
+    () => signedStyleJson && applyQuality(signedStyleJson, quality),
+    [signedStyleJson, quality]
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const mapRef = useRef<MapRef | null>(null);
@@ -222,14 +239,14 @@ export function GebetaMap({
   return (
     <GebetaMapContext.Provider value={contextValue}>
       <View style={[styles.container, style]}>
-        {signedStyleJson && contextValue ? (
+        {mapStyleJson && contextValue ? (
           <MapLibreMap
             ref={ref => {
               mapRef.current = ref;
               attachRefs();
             }}
             style={styles.map}
-            mapStyle={signedStyleJson}
+            mapStyle={mapStyleJson}
             logo={false}
             attribution={false}
             compass

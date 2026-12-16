@@ -28,6 +28,20 @@ export function warnStockCore(feature: string): void {
   );
 }
 
+/** How much memory and power the 3D layers may use. */
+export type GebetaMapQuality = 'low' | 'medium' | 'high';
+
+/** Sets `properties.quality` of the style's 3D layers, except where the style already has one. */
+export function applyQuality(styleJson: string, quality: GebetaMapQuality): string {
+  if (!/"type"\s*:\s*"gebeta-/.test(styleJson)) return styleJson;
+  const style = JSON.parse(styleJson);
+  for (const layer of style.layers) {
+    if (!GEBETA_LAYER_TYPES.includes(layer.type)) continue;
+    layer.properties = { quality, ...layer.properties };
+  }
+  return JSON.stringify(style);
+}
+
 /** Drops the Gebeta-only layers from a style when the app runs on a stock core. */
 export function dropUnsupportedLayers(styleJson: string): string {
   if (!/"type"\s*:\s*"gebeta-/.test(styleJson) || getGebetaCoreVersion()) return styleJson;
