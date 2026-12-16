@@ -18,6 +18,9 @@
     "@gebeta/node": "3.3.0"
   },
   "changesets": [
+    "bridges-and-light-rail",
+    "gebeta-hosts-only",
+    "quality-and-idle-redraw",
     "react-native-3d"
   ]
 }

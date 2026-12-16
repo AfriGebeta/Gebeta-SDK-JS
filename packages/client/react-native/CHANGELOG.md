@@ -1,5 +1,30 @@
 # @gebeta/react-native
 
+## 2.0.0-beta.1
+
+### Minor Changes
+
+- 8f2894e: 3D bridges and the Addis Ababa light rail on Android and iOS
+
+  - The new `gebeta-bridges` layer draws road bridges with ramps, railings and columns.
+  - The new `gebeta-rail` layer draws the light rail with its viaducts, stations and trains. The trains follow a typical timetable, not live positions.
+  - Trains only redraw the map while one is moving in view. `trains: 'still'` or `quality="low"` stops that.
+
+- cef9f08: 3D maps use less power and memory
+
+  - The map no longer redraws all the time when nothing moves, which made phones warm.
+  - Moving around the map no longer fills memory with map tiles that are off the screen.
+  - Landmarks load when they come into view and are freed when they are far away.
+  - `GebetaMap` has a new `quality` prop: `low`, `medium` (default) or `high`.
+
+  The package no longer includes test files.
+
+### Patch Changes
+
+- d1092f6: Security: your API key or access token is now only sent to `gebeta.app` servers. Before, it was added to every URL in a map style, including sprites, fonts and tiles on other servers. This also affected the built-in Terrain style, whose icons are on GitHub.
+
+  The README now explains how to add landmarks and trees and how to change the 3D style.
+
 ## 2.0.0-beta.0
 
 ### Major Changes
