@@ -113,6 +113,13 @@ export type Landmark = {
   lngLat: [number, number];
   /** Ids of the plain buildings that this model replaces. */
   buildings?: number[];
+  /** Degrees clockwise from north. */
+  bearing?: number;
+  /** A route it drives along, such as a bus, at `speed` m/s from `start` metres. */
+  path?: [number, number][];
+  speed?: number;
+  start?: number;
+  wheelbase?: number;
 };
 
 export async function loadLandmarks(): Promise<Landmark[]> {
@@ -148,9 +155,14 @@ export function addThreeD(landmarks: Landmark[], theme = 'light') {
       tileMinzoom: style.sources[source].minzoom ?? 14,
       tileMaxzoom: style.sources[source].maxzoom ?? 16,
     });
-    const models = landmarks.map(({ id, url, lngLat }) => ({
+    const models = landmarks.map(({ id, url, lngLat, bearing, path, speed, start, wheelbase }) => ({
       id,
       lngLat,
+      bearing,
+      path, // moving models, such as buses
+      speed,
+      start,
+      wheelbase,
       url: /^https?:/.test(url) ? url : MODELS_URL + url.replace(/^\.?\//, ''),
     }));
 
@@ -255,6 +267,10 @@ You can use your own style too. The helper needs its `gebeta-buildings-3d` sourc
 | `{ mode: 'sun', azimuth, altitude }`    | Places the sun directly, in degrees                               |
 | `opacity`, `color`                      | Shadow darkness (0 to 1) and colour (`#rrggbb`)                   |
 
+### Buses
+
+Some entries in `models.json` have a `path`: they are buses that drive their route on the device's clock. They are not live positions, but every map, web included, shows them in the same place. They move from zoom 15.5, and stay parked on `low`. Leave out the entries with a `path` to hide them, and skip those in a landmark tour.
+
 ### Light rail
 
 The trains follow a typical timetable on the device's clock. They are not live positions. Set `trains` in the `light-rail` layer's `properties`:
@@ -265,7 +281,7 @@ The trains follow a typical timetable on the device's clock. They are not live p
 | `'still'`            | Trains only change place when the map redraws. Default on `low` |
 | `'off'`              | Only the line and its stations                                  |
 
-Moving trains use the most power of all the 3D features, because each step redraws the map. Use `still` where battery matters more.
+Moving trains and buses use the most power of all the 3D features, because each step redraws the map. Use `still` or `quality="low"` where battery matters more.
 
 ### Quality
 
@@ -275,13 +291,13 @@ Moving trains use the most power of all the 3D features, because each step redra
 <GebetaMap quality="low" ... />
 ```
 
-| `quality`            | Landmarks loaded at once | Largest texture | Trees | Shadows | Trains                |
+| `quality`            | Landmarks loaded at once | Largest texture | Trees | Shadows | Trains and buses      |
 | -------------------- | ------------------------ | --------------- | ----- | ------- | --------------------- |
 | `'low'`              | 12                       | 512 px          | Few   | Softer  | Still                 |
 | `'medium'` (default) | 24                       | 1024 px         | More  | Medium  | Up to 15 fps          |
 | `'high'`             | 64                       | 2048 px         | All   | Sharp   | Up to 30 fps, shadows |
 
-Landmarks load as they come into view, and are freed when they are far away. The map only redraws when something changes, so a still map with no moving train in view uses almost no power.
+Landmarks load as they come into view, and are freed when they are far away. The map only redraws when something changes, so a still map with no moving train or bus in view uses almost no power.
 
 The [3D page of the example app](https://github.com/AfriGebeta/Gebeta-SDK-JS/blob/beta/2.0/apps/react-native/src/pages/ThreeD.tsx) also has a landmark tour and time controls.
 

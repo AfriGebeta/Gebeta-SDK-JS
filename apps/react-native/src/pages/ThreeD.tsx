@@ -38,6 +38,12 @@ type Landmark = {
   lngLat: [number, number];
   buildings?: number[];
   facing?: number;
+  bearing?: number;
+  /** A route it drives along, such as a bus */
+  path?: [number, number][];
+  speed?: number;
+  start?: number;
+  wheelbase?: number;
 };
 
 /** Resolves a manifest url against the models folder (RN's URL support is partial). */
@@ -153,6 +159,11 @@ function landmarksTransform(landmarks: Landmark[]) {
           id: l.id,
           url: modelUrl(l.url),
           lngLat: l.lngLat,
+          bearing: l.bearing,
+          path: l.path,
+          speed: l.speed,
+          start: l.start,
+          wheelbase: l.wheelbase,
         })),
       },
     });
@@ -349,7 +360,7 @@ export default function ThreeD({ auth }: { auth: Auth }) {
       pitch={60}
       style={styles.map}
     >
-      <LandmarkBar landmarks={landmarks} />
+      <LandmarkBar landmarks={landmarks.filter(l => !l.path)} />
       <ShadowControls value={sun} onChange={setSun} />
     </GebetaMap>
   );
