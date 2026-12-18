@@ -970,13 +970,15 @@ function portals(mesh: MeshWriter, railway: Railway, tracks: Row[][], colors: Ra
 
 /** From the track's centre to the platform edge: half a car and a hand's breadth. */
 const PLATFORM_EDGE = 1.45;
-/** Tracks further than this from the line OSM drew are not this platform's. */
-const PLATFORM_REACH = 9;
+/** Tracks further than this from the line OSM drew are not this platform's (an island's two tracks can
+ * each be 9-10 m off when OSM drew the platform beside the middle, as at Megenagna). */
+const PLATFORM_REACH = 12;
 
 /**
  * OSM draws platforms about where they are, often close enough to the track that the cars would
  * run through them. Move each beside its track: a side platform with its edge PLATFORM_EDGE from
- * the track, an island one filling the space between its two tracks.
+ * the track, an island one filling the space between its two tracks. Each point is fitted to the
+ * track beside it, so a platform drawn straight next to a track that bends still never reaches it.
  */
 function fitPlatform(rows: Row[], tracks: Row[][]): { rows: Row[]; half: number } | null {
   const offsets: [number[], number[]] = [[], []];
@@ -1006,22 +1008,21 @@ function fitPlatform(rows: Row[], tracks: Row[][]): { rows: Row[]; half: number 
     return found.length * 2 >= list.length ? found[found.length >> 1] : Infinity;
   };
   const [left, right] = offsets.map(median);
-  let shift: number;
+  const island = Number.isFinite(left) && Number.isFinite(right);
+  if (!island && !Number.isFinite(left) && !Number.isFinite(right)) return { rows, half: PLATFORM_HALF };
+  // A point with no track found beside it uses the platform's typical distance
+  const offsetAt = (side: 0 | 1, i: number) => (Number.isFinite(offsets[side][i]) ? offsets[side][i] : side ? right : left);
   let half = PLATFORM_HALF;
-  if (Number.isFinite(left) && Number.isFinite(right)) {
-    // An island between two tracks: as wide as they leave room for
-    half = (left + right) / 2 - PLATFORM_EDGE;
+  if (island) {
+    // An island between two tracks: as wide as the narrowest gap leaves room for
+    const gap = Math.min(...rows.map((_, i) => (offsetAt(0, i) + offsetAt(1, i)) / 2));
+    half = gap - PLATFORM_EDGE;
     if (half < 0.8) return null;
     half = Math.min(half, PLATFORM_HALF * 1.6);
-    shift = (right - left) / 2;
-  } else if (Number.isFinite(right)) {
-    shift = right - (PLATFORM_EDGE + half);
-  } else if (Number.isFinite(left)) {
-    shift = PLATFORM_EDGE + half - left;
-  } else {
-    return { rows, half };
   }
-  const moved = rows.map(row => {
+  const moved = rows.map((row, i) => {
+    const [l, r] = [offsetAt(0, i), offsetAt(1, i)];
+    const shift = island ? (r - l) / 2 : Number.isFinite(right) ? r - (PLATFORM_EDGE + half) : PLATFORM_EDGE + half - l;
     const len = Math.hypot(row.rx, row.ry) || 1;
     return { ...row, x: row.x + (row.rx / len) * shift, y: row.y + (row.ry / len) * shift };
   });
