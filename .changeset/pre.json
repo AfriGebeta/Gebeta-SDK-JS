@@ -19,6 +19,7 @@
   },
   "changesets": [
     "bridges-and-light-rail",
+    "driving-buses",
     "gebeta-hosts-only",
     "quality-and-idle-redraw",
     "react-native-3d"
