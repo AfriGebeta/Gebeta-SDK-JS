@@ -7,6 +7,7 @@ declare module 'maplibre-gl' {
     off(event: string, fn: (...args: unknown[]) => void): this;
     getContainer(): HTMLElement;
     getSource(id: string): GeoJSONSource | undefined;
+    isSourceLoaded(id: string): boolean;
     getLayer(id: string): unknown;
     getStyle(): { layers: { id: string; type: string }[] } | null;
     addSource(id: string, spec: unknown): this;
@@ -15,13 +16,23 @@ declare module 'maplibre-gl' {
     removeSource(id: string): this;
     addControl(control: unknown, position?: string): this;
     setPaintProperty(layer: string, name: string, value: unknown): this;
+    getPaintProperty(layer: string, name: string): unknown;
     setLayoutProperty(layer: string, name: string, value: unknown): this;
     fitBounds(bounds: LngLatBounds, options?: { padding?: number; duration?: number }): this;
     getBounds(): LngLatBounds;
     getZoom(): number;
     easeTo(options: { center: [number, number]; zoom: number; duration?: number }): this;
     resize(): this;
-    setStyle(style: string | object): this;
+    setStyle(
+      style: string | object,
+      options?: { diff?: boolean; transformStyle?: (previous: unknown, next: object) => object }
+    ): this;
+    hasImage(id: string): boolean;
+    addImage(
+      id: string,
+      image: { width: number; height: number; data: Uint8Array },
+      options?: { pixelRatio?: number }
+    ): this;
   }
 
   export class Marker {
@@ -103,6 +114,8 @@ declare module 'maplibre-gl' {
     constructor(options?: unknown);
   }
 
+  export function getWorkerCount(): number;
+  export function setWorkerCount(count: number): void;
   export function addProtocol(name: string, handler: unknown): void;
   export function removeProtocol(name: string): void;
 
@@ -115,5 +128,13 @@ declare module 'maplibre-gl' {
     lngLat: { lng: number; lat: number };
   }
 
-  export default { Map, Marker, LngLatBounds, NavigationControl, Popup };
+  export default {
+    Map,
+    Marker,
+    LngLatBounds,
+    NavigationControl,
+    Popup,
+    getWorkerCount,
+    setWorkerCount,
+  };
 }

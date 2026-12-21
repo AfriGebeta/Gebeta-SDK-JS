@@ -7,6 +7,7 @@ import Directions from './pages/Directions';
 import Navigation from './pages/Navigation';
 import Clustering from './pages/Clustering';
 import Fencing from './pages/Fencing';
+import Buildings3D from './pages/Buildings3D';
 import { fetchAuth, type Auth } from './config';
 
 type RouteComponent = React.ComponentType<{ auth: Auth }> | React.ComponentType;
@@ -18,6 +19,7 @@ const routes: Record<string, RouteComponent> = {
   '/navigation': Navigation,
   '/clustering': Clustering,
   '/fencing': Fencing,
+  '/buildings-3d': Buildings3D,
 };
 
 export default function App() {

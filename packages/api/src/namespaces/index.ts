@@ -38,6 +38,16 @@ export namespace API {
       export type ConstructorOptions = MapModule.Map.Types.ConstructorOptions;
       export type InitOptions = MapModule.Map.Types.InitOptions;
       export type SatelliteToggleOptions = MapModule.Map.Types.SatelliteToggleOptions;
+      export type Buildings3DOptions = MapModule.Map.Types.Buildings3DOptions;
+      export type Trees3DOptions = MapModule.Map.Types.Trees3DOptions;
+      export type Bridges3DOptions = MapModule.Map.Types.Bridges3DOptions;
+      export type Railway3DOptions = MapModule.Map.Types.Railway3DOptions;
+      export type Shadows3DOptions = MapModule.Map.Types.Shadows3DOptions;
+      export type LaneArrowsOptions = MapModule.Map.Types.LaneArrowsOptions;
+      export type LaneLinesOptions = MapModule.Map.Types.LaneLinesOptions;
+      export type Labels3DOptions = MapModule.Map.Types.Labels3DOptions;
+      export type Buildings3DTheme = MapModule.Map.Types.Buildings3DTheme;
+      export type GlassRule = MapModule.Map.Types.GlassRule;
     }
     export const Enums = MapModule.Map.Enums;
     export const Constants = MapModule.Map.Constants;

@@ -66,6 +66,7 @@
     "supercluster": "^8.0.0"
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "20.4.0",
     "@types/jest": "^29.5.0",
     "@types/node": "^20.0.0",
     "@types/supercluster": "^7.1.0",
