@@ -30,6 +30,22 @@ gebetaMap.init({
 });
 ```
 
+## Labels
+
+Hide the names on the map (places, streets, water, road numbers and points of interest), for example for a quiz or a clean screenshot:
+
+```js
+gebetaMap.init({ container: 'map', labelsVisible: false }); // start without labels
+gebetaMap.setLabelsVisible(true); // show them; no reload
+gebetaMap.areLabelsVisible(); // true
+```
+
+This works with every style, flat or 3D. Markers and layers you added yourself stay. In React and React Native, use the `labelsVisible` prop:
+
+```jsx
+<GebetaMap auth={auth} buildings3D labelsVisible={showNames} />
+```
+
 ## Accessing the underlying MapLibre instance
 
 ```js

@@ -12,8 +12,9 @@ import {
   applyBuildings3D,
   createGlassFacadeImage,
   glassFacadeImageId,
+  isLabelLayer,
 } from '@gebeta/core';
-import type { ResolvedAuth, StyleSpec } from '@gebeta/core';
+import type { ResolvedAuth, StyleLayer, StyleSpec } from '@gebeta/core';
 import { API, PlatformError } from '@gebeta/api';
 import { createPlatform, type PlatformContext } from './adapters';
 import { LocalStorageClientIdStorage } from './adapters/LocalStorageClientIdStorage';
@@ -53,6 +54,9 @@ export class GebetaMaps {
   private baseStyle: string | object | null = null;
   private buildings3D: API.Map.Types.Buildings3DOptions | null = null;
   private scene: Map3DScene | null = null;
+  private labelsVisible = true;
+  /** The current style's label layers, without those the style itself hides */
+  private labelLayerIds: string[] = [];
 
   /**
    * Access geocoding functionality (forward and reverse).
@@ -151,6 +155,7 @@ export class GebetaMaps {
    * @param options.buildings3D - Render 3D buildings (`true` or {@link API.Map.Types.Buildings3DOptions}).
    *   Uses Gebeta's 3D style unless a style is given, with 3D trees, bridges and lane arrows.
    *   Tilts the camera to 60° unless `pitch` is given.
+   * @param options.labelsVisible - Show the names on the map (default: true). See `setLabelsVisible()`.
    * @returns The underlying MapLibre GL `Map` instance
    */
   init(options: API.Map.Types.InitOptions): MapLibreMap {
@@ -161,11 +166,13 @@ export class GebetaMaps {
       navigationControl = false,
       navigationControlPosition = API.Common.Enums.CornerPosition.TOP_RIGHT,
       buildings3D,
+      labelsVisible = true,
       ...mapOptions
     } = options;
 
     const transformTile = createTileTransform(this.auth, this.clientIdManager?.getId());
     this.baseStyle = style || styleUrl || null;
+    this.labelsVisible = labelsVisible;
     this.buildings3D = buildings3D ? (buildings3D === true ? {} : buildings3D) : null;
     if (this.buildings3D) {
       mapOptions.pitch ??= API.Map.Constants.BUILDINGS_3D.DEFAULT_PITCH;
@@ -206,6 +213,8 @@ export class GebetaMaps {
     this.map.on('webglcontextrestored', () => {
       if (this.buildings3D) this.applyStyle();
     });
+    // Before any other `style.load` listener, so layers the app adds are not taken for the style's.
+    this.map.on('style.load', () => this.findLabels());
     this.map.on('style.load', () => {
       if (this.buildings3D && this.map) showGroundFirst(this.map);
     });
@@ -251,6 +260,44 @@ export class GebetaMaps {
     this.requireMap('setBuildings3D');
     this.buildings3D = options ? (options === true ? {} : options) : null;
     this.applyStyle();
+  }
+
+  /**
+   * Show or hide the names on the map: places, streets, water, road numbers and points of
+   * interest. Takes effect at once, without reloading the style, and stays in force when the style
+   * changes. Layers and markers you added yourself are not affected.
+   *
+   * @example
+   * ```ts
+   * sdk.setLabelsVisible(false);
+   * ```
+   * @throws {PlatformError} If called before `init()`.
+   */
+  setLabelsVisible(visible: boolean): void {
+    this.requireMap('setLabelsVisible');
+    this.labelsVisible = visible;
+    this.applyLabelVisibility();
+  }
+
+  /** Whether the names on the map are shown. */
+  areLabelsVisible(): boolean {
+    return this.labelsVisible;
+  }
+
+  private findLabels(): void {
+    const layers = (this.map?.getStyle()?.layers ?? []) as StyleLayer[];
+    this.labelLayerIds = layers
+      .filter(layer => isLabelLayer(layer) && layer.layout?.visibility !== 'none')
+      .map(layer => layer.id);
+    if (!this.labelsVisible) this.applyLabelVisibility();
+  }
+
+  private applyLabelVisibility(): void {
+    for (const id of this.labelLayerIds) {
+      if (this.map?.getLayer(id)) {
+        this.map.setLayoutProperty(id, 'visibility', this.labelsVisible ? 'visible' : 'none');
+      }
+    }
   }
 
   /** The style given to `init()`, or Gebeta's 3D or standard style. */

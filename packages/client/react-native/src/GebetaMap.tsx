@@ -18,7 +18,13 @@ import {
   type PressEvent,
 } from '@maplibre/maplibre-react-native';
 import { API } from '@gebeta/api';
-import { resolveAuth, createTileTransform, applyBuildings3D, type StyleSpec } from '@gebeta/core';
+import {
+  resolveAuth,
+  createTileTransform,
+  applyBuildings3D,
+  hideLabels,
+  type StyleSpec,
+} from '@gebeta/core';
 import { GebetaMapContext } from './context/MapContext';
 import { createPlatform, type PlatformContext } from './adapters/createPlatform';
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
@@ -80,6 +86,11 @@ export interface GebetaMapProps {
    */
   buildings3D?: boolean | API.Map.Types.Buildings3DOptions;
   /**
+   * Show the names on the map: places, streets, water, road numbers and points of interest
+   * (default: true). Can change at any time; the style reloads, and the camera stays.
+   */
+  labelsVisible?: boolean;
+  /**
    * Optional hook to edit the signed style JSON before it is handed to the native map, e.g. to
    * insert Gebeta-native layer types (`gebeta-model`) or adjust filters. Called once per load.
    * Gebeta-native layers are dropped when the app runs on stock MapLibre.
@@ -115,6 +126,7 @@ export function GebetaMap({
   pitch,
   styleUrl,
   buildings3D,
+  labelsVisible = true,
   transformStyle,
   shadows,
   quality = 'medium',
@@ -126,8 +138,13 @@ export function GebetaMap({
   const [contextValue, setContextValue] = useState<{ platform: PlatformContext } | null>(null);
   const [signedStyleJson, setSignedStyleJson] = useState<string | null>(null);
   const mapStyleJson = useMemo(
-    () => signedStyleJson && applyQuality(signedStyleJson, quality),
-    [signedStyleJson, quality]
+    () =>
+      signedStyleJson &&
+      applyQuality(
+        labelsVisible ? signedStyleJson : JSON.stringify(hideLabels(JSON.parse(signedStyleJson))),
+        quality
+      ),
+    [signedStyleJson, quality, labelsVisible]
   );
   const [loadError, setLoadError] = useState<string | null>(null);
 

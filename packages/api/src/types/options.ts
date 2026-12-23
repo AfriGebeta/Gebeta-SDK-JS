@@ -55,6 +55,11 @@ export interface GebetaMapsInitOptions {
    * Also tilts the camera to `pitch: 60` unless `pitch` is set.
    */
   buildings3D?: boolean | Buildings3DOptions;
+  /**
+   * Show the names on the map: places, streets, water, road numbers and points of interest
+   * (default: true). Works with every style, flat or 3D.
+   */
+  labelsVisible?: boolean;
   /** Additional map options (platform-specific) */
   [key: string]: any;
 }

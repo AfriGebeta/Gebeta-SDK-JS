@@ -283,6 +283,14 @@ The trains follow a typical timetable on the device's clock. They are not live p
 
 Moving trains and buses use the most power of all the 3D features, because each step redraws the map. Use `still` or `quality="low"` where battery matters more.
 
+### Labels
+
+`labelsVisible={false}` hides the names of places, streets, water and points of interest, on flat and 3D maps. It can change at any time. The style reloads when it does, so the map redraws, but the camera stays.
+
+```tsx
+<GebetaMap labelsVisible={false} ... />
+```
+
 ### Quality
 
 3D uses memory and battery. `quality` sets how much, and can change at any time:

@@ -11,6 +11,7 @@ export { HttpTrackingManager } from './Tracking/HttpTrackingManager';
 export { NavigationManager } from './Navigation/NavigationManager';
 export type { NavigationEventMap } from './Navigation/NavigationManager';
 export { EventEmitter } from './utils/EventEmitter';
+export { hideLabels, isLabelLayer } from './utils/labels';
 export { createTileTransform } from './utils/tileTransform';
 export type { TileTransformFn, TileTransformResult } from './utils/tileTransform';
 
@@ -34,4 +35,4 @@ export {
   NATURE_3D_SOURCE_ID,
   NATURE_3D_LAYER_IDS,
 } from './Buildings3D';
-export type { StyleSpec, ResolvedBuildings3DOptions, RgbaImage } from './Buildings3D';
+export type { StyleLayer, StyleSpec, ResolvedBuildings3DOptions, RgbaImage } from './Buildings3D';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render } from '@testing-library/react';
-import { GebetaMap } from './GebetaMap';
+import { GebetaMap, type GebetaMapRef } from './GebetaMap';
 import { ValidationError } from '@gebeta/api';
 import maplibre from 'maplibre-gl';
 
@@ -180,6 +180,23 @@ describe('GebetaMap', () => {
 
       // THEN it is called with the instance once the style is loaded
       expect(onLoad).toHaveBeenCalled();
+    });
+  });
+
+  describe('labelsVisible', () => {
+    test('should follow the prop without creating a new map', () => {
+      // GIVEN a mounted map with labels
+      const ref = React.createRef<GebetaMapRef>();
+      const { rerender } = render(<GebetaMap ref={ref} auth={VALID_AUTH} />);
+      const first = ref.current;
+      expect(first?.areLabelsVisible()).toBe(true);
+
+      // WHEN the prop is turned off
+      rerender(<GebetaMap ref={ref} auth={VALID_AUTH} labelsVisible={false} />);
+
+      // THEN the same map hides its labels
+      expect(ref.current).toBe(first);
+      expect(first?.areLabelsVisible()).toBe(false);
     });
   });
 });

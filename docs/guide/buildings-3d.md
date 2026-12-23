@@ -75,6 +75,8 @@ sdk.init({
 Colors of trees, bridges, shadows and arrows must be `#rrggbb`. The camera tilts up to 70° unless you
 pass `maxPitch`; flatter views load many more tiles and enlarge the labels near the camera.
 
+To hide all names at once, use [`setLabelsVisible(false)`](./map-setup.md#labels) instead of `labels`.
+
 ## Trees
 
 Trees show where trees stand and how they accumulate, not an exact count. Their positions come

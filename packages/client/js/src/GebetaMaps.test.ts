@@ -170,4 +170,82 @@ describe('GebetaMaps', () => {
       expect(map.setStyle).not.toHaveBeenCalled();
     });
   });
+
+  describe('labels', () => {
+    const STYLE_LAYERS = [
+      { id: 'road', type: 'line' },
+      { id: 'poi-cafe', type: 'symbol', layout: { 'text-field': 'x' } },
+      { id: 'poi-hidden', type: 'symbol', layout: { 'text-field': 'x', visibility: 'none' } },
+      { id: 'road_oneway', type: 'symbol', layout: { 'icon-image': 'oneway' } },
+    ];
+
+    function initWithStyle(options: Record<string, unknown> = {}) {
+      const layers = [...STYLE_LAYERS];
+      const proto = MapLibreMap.prototype;
+      jest.spyOn(proto, 'getStyle').mockImplementation(() => ({ layers }) as never);
+      jest
+        .spyOn(proto, 'getLayer')
+        .mockImplementation(id => layers.find(l => l.id === id) as never);
+      const setLayout = jest.spyOn(proto, 'setLayoutProperty');
+      const gebeta = new GebetaMaps({ auth: VALID_AUTH });
+      gebeta.init({ container: document.createElement('div'), ...options });
+      const { handlers } = gebeta.getMap() as unknown as {
+        handlers: Record<string, Array<() => void>>;
+      };
+      const loadStyle = () => handlers['style.load'].forEach(handler => handler());
+      return { gebeta, layers, setLayout, loadStyle };
+    }
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('should leave the style alone by default', () => {
+      // GIVEN a map with default options
+      const { gebeta, setLayout, loadStyle } = initWithStyle();
+
+      // WHEN its style loads
+      loadStyle();
+
+      // THEN no layer is changed
+      expect(gebeta.areLabelsVisible()).toBe(true);
+      expect(setLayout).not.toHaveBeenCalled();
+    });
+
+    test('should hide and show only the labels the style shows', () => {
+      // GIVEN a loaded map, and a text layer the app added afterwards
+      const { gebeta, layers, setLayout, loadStyle } = initWithStyle();
+      loadStyle();
+      layers.push({ id: 'my-text', type: 'symbol', layout: { 'text-field': 'x' } });
+
+      // WHEN labels are turned off and on again
+      gebeta.setLabelsVisible(false);
+      gebeta.setLabelsVisible(true);
+
+      // THEN arrows, the app's layer and labels hidden by the style itself are not touched
+      expect(setLayout.mock.calls).toEqual([
+        ['poi-cafe', 'visibility', 'none'],
+        ['poi-cafe', 'visibility', 'visible'],
+      ]);
+    });
+
+    test('should keep labels hidden when the style loads again', () => {
+      // GIVEN a map created without labels
+      const { gebeta, setLayout, loadStyle } = initWithStyle({ labelsVisible: false });
+
+      // WHEN the style loads twice, as after setBuildings3D()
+      loadStyle();
+      loadStyle();
+
+      // THEN labels are hidden both times
+      expect(gebeta.areLabelsVisible()).toBe(false);
+      expect(setLayout.mock.calls).toEqual([
+        ['poi-cafe', 'visibility', 'none'],
+        ['poi-cafe', 'visibility', 'none'],
+      ]);
+    });
+
+    test('should throw before init()', () => {
+      const gebeta = new GebetaMaps({ auth: VALID_AUTH });
+      expect(() => gebeta.setLabelsVisible(false)).toThrow('Call init() first');
+    });
+  });
 });

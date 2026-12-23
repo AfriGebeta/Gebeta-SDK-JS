@@ -55,6 +55,11 @@ export type GebetaMapProps = API.Auth.Types.AuthOptions &
      * Tilts the camera to 60° on mount unless `pitch` is set. Changes apply live.
      */
     buildings3D?: boolean | API.Map.Types.Buildings3DOptions;
+    /**
+     * Show the names on the map: places, streets, water, road numbers and points of interest
+     * (default: true). Changes apply live, without reloading the map.
+     */
+    labelsVisible?: boolean;
     /** Called once the map style has loaded, with the GebetaMaps instance. */
     onLoad?: (instance: GebetaMaps) => void;
     /** Called on map errors. */
@@ -100,6 +105,7 @@ function GebetaMapImpl(
     center,
     zoom,
     buildings3D,
+    labelsVisible = true,
     ...rest
   }: GebetaMapProps,
   ref: Ref<GebetaMapRef>
@@ -143,6 +149,7 @@ function GebetaMapImpl(
       navigationControl,
       navigationControlPosition,
       buildings3D,
+      labelsVisible,
       ...rest,
     });
 
@@ -181,6 +188,12 @@ function GebetaMapImpl(
     appliedBuildings3DKey.current = buildings3DKey;
     gebetaMaps.setBuildings3D(buildings3D ?? false);
   }, [gebetaMaps, buildings3DKey]);
+
+  useEffect(() => {
+    if (gebetaMaps && gebetaMaps.areLabelsVisible() !== labelsVisible) {
+      gebetaMaps.setLabelsVisible(labelsVisible);
+    }
+  }, [gebetaMaps, labelsVisible]);
 
   return (
     <GebetaMapContext.Provider value={gebetaMaps}>
