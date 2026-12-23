@@ -1,5 +1,13 @@
 # @gebeta/node
 
+## 3.4.0-beta.0
+
+### Patch Changes
+
+- Updated dependencies [475c94c]
+- Updated dependencies [6b34bd9]
+  - @gebeta/api@3.4.0-beta.0
+
 ## 3.3.0
 
 ### Patch Changes

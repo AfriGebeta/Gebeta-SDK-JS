@@ -1,5 +1,30 @@
 # @gebeta/js
 
+## 3.4.0-beta.0
+
+### Minor Changes
+
+- 475c94c: Add 3D buildings for Addis Ababa. Pass `buildings3D: true` (or `{ theme: 'dark', ... }`) to `init()` / the `GebetaMap` component, or call `sdk.setBuildings3D()` at runtime. Heights come from GlobalBuildingAtlas; three themes: `modern` (default), `light` and `dark`.
+
+  `buildings3D` uses Gebeta's 3D style by default, with trees grouped into canopy, raised bridges with ramps and piers, lane markings and sun shadows. These are loaded on demand and need no extra dependency; turn them off or adjust them with `trees`, `bridges`, `laneArrows`, `laneLines`, `shadows` and `labels`. React Native gets the same style with flat tree crowns.
+
+  Add `@gebeta/js/landmarks` with `LandmarksLayer`, which renders glTF landmark models (Mapbox-style hand-made towers) in place of their extruded buildings. Pass `modelsUrl` to load Gebeta's hosted landmarks, each when the camera comes near it, and `hotspots: true` for round pictures with names over them that fly to the landmark on click. Requires the optional `three` peer dependency.
+
+- 6b34bd9: Show or hide the names on the map
+
+  - `@gebeta/js`: `sdk.setLabelsVisible(false)` and `init({ labelsVisible: false })`. Works without reloading the style and stays in force when the style changes.
+  - `@gebeta/react` and `@gebeta/react-native`: the `labelsVisible` prop on `GebetaMap`.
+
+  It covers places, streets, water, road numbers and points of interest, on flat and 3D maps. Markers and layers you added yourself stay.
+
+### Patch Changes
+
+- Updated dependencies [475c94c]
+- Updated dependencies [6b34bd9]
+- Updated dependencies [6b34bd9]
+  - @gebeta/api@3.4.0-beta.0
+  - @gebeta/core@3.4.0-beta.0
+
 ## 3.3.0
 
 ### Patch Changes
