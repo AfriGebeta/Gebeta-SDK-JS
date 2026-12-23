@@ -1,6 +1,6 @@
 {
   "name": "@gebeta/core",
-  "version": "3.4.0-beta.0",
+  "version": "3.4.0-beta.1",
   "type": "module",
   "description": "Core platform-agnostic implementation for Gebeta Maps SDKs",
   "main": "dist/index.js",

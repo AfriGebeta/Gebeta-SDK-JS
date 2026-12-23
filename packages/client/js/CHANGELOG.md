@@ -1,5 +1,13 @@
 # @gebeta/js
 
+## 3.4.0-beta.1
+
+### Patch Changes
+
+- Updated dependencies [0df544d]
+  - @gebeta/core@3.4.0-beta.1
+  - @gebeta/api@3.4.0-beta.1
+
 ## 3.4.0-beta.0
 
 ### Minor Changes

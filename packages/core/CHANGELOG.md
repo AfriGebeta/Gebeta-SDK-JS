@@ -1,5 +1,12 @@
 # @gebeta/core
 
+## 3.4.0-beta.1
+
+### Patch Changes
+
+- 0df544d: Encode the API key in request and tile URLs, so keys with characters such as `+`, `&` or `#` work
+  - @gebeta/api@3.4.0-beta.1
+
 ## 3.4.0-beta.0
 
 ### Minor Changes

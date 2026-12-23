@@ -1,5 +1,11 @@
 # @gebeta/node
 
+## 3.4.0-beta.1
+
+### Patch Changes
+
+- @gebeta/api@3.4.0-beta.1
+
 ## 3.4.0-beta.0
 
 ### Patch Changes
