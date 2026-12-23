@@ -37,6 +37,10 @@
       "import": "./dist/fencing.js",
       "types": "./dist/entries/fencing.d.ts"
     },
+    "./landmarks": {
+      "import": "./dist/landmarks.js",
+      "types": "./dist/entries/landmarks.d.ts"
+    },
     "./style.css": "./dist/gebeta-maps.css"
   },
   "publishConfig": {
@@ -69,6 +73,7 @@
   },
   "devDependencies": {
     "@types/jest": "^29.5.0",
+    "@types/three": "0.170.0",
     "@typescript-eslint/eslint-plugin": "^6.0.0",
     "@typescript-eslint/parser": "^6.0.0",
     "eslint": "^8.50.0",
@@ -77,8 +82,17 @@
     "jest-environment-jsdom": "^29.7.0",
     "jest-util": "^29.7.0",
     "prettier": "^3.0.0",
+    "three": "0.170.0",
     "ts-jest": "^29.1.0",
     "typescript": "^5.0.0",
     "vite": "^5.0.0"
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
   }
 }

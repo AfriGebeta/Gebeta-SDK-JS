@@ -17,8 +17,8 @@ import {
   type ViewStateChangeEvent,
   type PressEvent,
 } from '@maplibre/maplibre-react-native';
-import type { API } from '@gebeta/api';
-import { resolveAuth, createTileTransform } from '@gebeta/core';
+import { API } from '@gebeta/api';
+import { resolveAuth, createTileTransform, applyBuildings3D, type StyleSpec } from '@gebeta/core';
 import { GebetaMapContext } from './context/MapContext';
 import { createPlatform, type PlatformContext } from './adapters/createPlatform';
 import { MapSpecRenderer } from './adapters/MapSpecRenderer';
@@ -33,6 +33,8 @@ import {
 } from './utils/nativeCore';
 
 const DEFAULT_STYLE_URL = 'https://tiles.gebeta.app/styles/standard/style.json';
+const STYLE_3D_URL = API.Map.Constants.BUILDINGS_3D.STYLE_URL;
+const BUILDINGS_3D_PITCH = 60;
 const LOGO_URI = 'https://tiles.gebeta.app/static/glogo.svg';
 const LOGO_LINK = 'https://gebetamaps.com';
 
@@ -69,9 +71,14 @@ export interface GebetaMapProps {
   auth?: API.Auth.Types.ServiceAccountAuth;
   center?: [number, number];
   zoom?: number;
-  /** Initial camera pitch in degrees (0 = top-down). */
+  /** Initial camera pitch in degrees (default: 0, or 60 with `buildings3D`). */
   pitch?: number;
   styleUrl?: string;
+  /**
+   * Render 3D buildings (Addis Ababa). `true` for the `modern` theme, or an options object.
+   * Glass facades render as a flat glass color and sky is skipped on native.
+   */
+  buildings3D?: boolean | API.Map.Types.Buildings3DOptions;
   /**
    * Optional hook to edit the signed style JSON before it is handed to the native map, e.g. to
    * insert Gebeta-native layer types (`gebeta-model`) or adjust filters. Called once per load.
@@ -107,6 +114,7 @@ export function GebetaMap({
   zoom = 12,
   pitch,
   styleUrl,
+  buildings3D,
   transformStyle,
   shadows,
   quality = 'medium',
@@ -159,16 +167,27 @@ export function GebetaMap({
     [apiKey, authProp?.accessToken, authProp?.refreshToken]
   );
 
+  const buildings3DKey = JSON.stringify(buildings3D ?? false);
+
   useEffect(() => {
     const controller = new AbortController();
     const transform = createTileTransform(auth);
-    const resolvedStyleUrl = styleUrl ?? DEFAULT_STYLE_URL;
+    const resolvedStyleUrl = styleUrl ?? (buildings3D ? STYLE_3D_URL : DEFAULT_STYLE_URL);
+    // Native styles can't take runtime images, and native MapLibre has no sky.
+    const addBuildings = buildings3D
+      ? (styleJson: StyleSpec) =>
+          applyBuildings3D(styleJson, {
+            ...(buildings3D === true ? {} : buildings3D),
+            glassFacades: false,
+            sky: false,
+          })
+      : undefined;
 
     setLoadError(null);
     setSignedStyleJson(null);
     setStyleReady(false);
 
-    fetchSignedStyle(resolvedStyleUrl, transform, controller.signal)
+    fetchSignedStyle(resolvedStyleUrl, transform, controller.signal, addBuildings)
       .then(json => {
         if (controller.signal.aborted) return;
         const platform = createPlatform({
@@ -195,7 +214,7 @@ export function GebetaMap({
       setContextValue(null);
       setSignedStyleJson(null);
     };
-  }, [auth, styleUrl]);
+  }, [auth, styleUrl, buildings3DKey]);
 
   // Attach the live Map/Camera refs to the platform's MapHandle once both exist, so the
   // MapAdapter can drive the camera and read cached region state.
@@ -266,7 +285,11 @@ export function GebetaMap({
                 cameraRef.current = ref;
                 attachRefs();
               }}
-              initialViewState={{ center, zoom, ...(pitch !== undefined ? { pitch } : {}) }}
+              initialViewState={{
+                center,
+                zoom,
+                pitch: pitch ?? (buildings3D ? BUILDINGS_3D_PITCH : 0),
+              }}
             />
             <MapSpecRenderer store={contextValue.platform.mapHandle.store} />
             <MarkerRenderer store={contextValue.platform.markerStore} />
