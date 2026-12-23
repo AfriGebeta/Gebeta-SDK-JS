@@ -51,6 +51,20 @@ describe('createFetch', () => {
       expect(url).toBe('https://example.com/api?foo=bar&apiKey=my-api-key');
     });
 
+    test('should encode an apiKey with characters that mean something in a URL', async () => {
+      fetchSpy = jest
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(new Response('{}', { status: 200 }));
+      const apiKey = '+a&b=c#d%25 e';
+      const fetchFn = createFetch(resolveAuth({ apiKey }));
+
+      await fetchFn('https://example.com/api?foo=bar');
+
+      const url = new URL(fetchSpy.mock.calls[0][0]);
+      expect(url.searchParams.get('apiKey')).toBe(apiKey);
+      expect(url.hash).toBe('');
+    });
+
     test('should preserve existing headers when appending apiKey', async () => {
       fetchSpy = jest
         .spyOn(globalThis, 'fetch')

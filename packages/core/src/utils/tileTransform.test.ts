@@ -30,6 +30,15 @@ describe('createTileTransform', () => {
       );
     });
 
+    test('should encode an apiKey with characters that mean something in a URL', () => {
+      const apiKey = '+a&b=c#d%25 e';
+      const transform = createTileTransform(resolveAuth({ apiKey }));
+      const url = new URL(transform('https://tiles.gebeta.app/tiles/l5/11/1245/972.pbf').url);
+
+      expect(url.searchParams.get('apiKey')).toBe(apiKey);
+      expect(url.hash).toBe('');
+    });
+
     test('should include X-Device-ID header when clientId is provided', () => {
       const transform = createTileTransform(apiKeyAuth, 'device-abc');
       const result = transform('https://tiles.gebeta.app/tiles/l5/11/1245/972.pbf');

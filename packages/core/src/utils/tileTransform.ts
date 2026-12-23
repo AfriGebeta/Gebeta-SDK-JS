@@ -32,12 +32,13 @@ export function createTileTransform(auth: ResolvedAuth, clientId?: string): Tile
   const deviceHeader: Record<string, string> = clientId ? { 'X-Device-ID': clientId } : {};
 
   if (auth.type === AuthTypes.API_KEY) {
+    const key = encodeURIComponent(auth.key);
     return (url: string): TileTransformResult => {
       if (!isGebetaUrl(url)) return { url };
       const separator = url.includes('?') ? '&' : '?';
       return Object.keys(deviceHeader).length
-        ? { url: `${url}${separator}apiKey=${auth.key}`, headers: { ...deviceHeader } }
-        : { url: `${url}${separator}apiKey=${auth.key}` };
+        ? { url: `${url}${separator}apiKey=${key}`, headers: { ...deviceHeader } }
+        : { url: `${url}${separator}apiKey=${key}` };
     };
   }
 

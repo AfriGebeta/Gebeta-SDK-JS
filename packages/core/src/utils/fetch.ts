@@ -28,7 +28,7 @@ export function createFetch(
     return (url: RequestInfo | URL, init?: RequestInit) => {
       const urlStr = url.toString();
       const separator = urlStr.includes('?') ? '&' : '?';
-      return globalThis.fetch(`${urlStr}${separator}apiKey=${auth.key}`, {
+      return globalThis.fetch(`${urlStr}${separator}apiKey=${encodeURIComponent(auth.key)}`, {
         ...init,
         headers: { ...init?.headers, ...deviceHeader },
       });
