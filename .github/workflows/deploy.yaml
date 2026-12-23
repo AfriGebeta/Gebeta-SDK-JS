@@ -16,7 +16,7 @@ on:
         options:
           - assets
           - npm
-          - react-native-beta # run it from a beta/* branch
+          - npm-beta # run it from a beta/* branch
         default: 'assets'
 
 jobs:
@@ -82,7 +82,7 @@ jobs:
   deploy-npm:
     name: Release All SDKs to npm + CDN
     runs-on: ubuntu-latest
-    # Beta branches have prerelease versions: use the react-native-beta target there.
+    # Beta branches have prerelease versions: use the npm-beta target there.
     if: inputs.target == 'npm' && !startsWith(github.ref, 'refs/heads/beta/')
     permissions:
       contents: write
@@ -211,12 +211,12 @@ jobs:
           echo "  https://tiles.gebeta.app/static/v$MAJOR/gebeta-maps.umd.js                    (major)"
           echo "  https://tiles.gebeta.app/static/current/gebeta-maps.umd.js                    (latest)"
 
-  # Releases @gebeta/react-native only, with our MapLibre fork inside, under the npm tag `beta`.
-  # The other packages, the `latest` tag and the CDN are not touched. See BUILD.md.
-  deploy-react-native-beta:
-    name: Release React Native beta to npm
+  # Releases all SDKs under the npm tag `beta`; @gebeta/react-native has our MapLibre fork inside.
+  # The npm tag `latest` and the CDN's `current` and `v3` links are not touched. See BUILD.md.
+  deploy-npm-beta:
+    name: Release SDK betas to npm + CDN
     runs-on: ubuntu-latest
-    if: inputs.target == 'react-native-beta' && startsWith(github.ref, 'refs/heads/beta/')
+    if: inputs.target == 'npm-beta' && startsWith(github.ref, 'refs/heads/beta/')
     permissions:
       contents: write
       id-token: write # npm Trusted Publishing (OIDC)
@@ -268,9 +268,9 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      # Changesets is in pre mode on this branch: 2.0.0-beta.0, then beta.1, and so on.
+      # Changesets is in pre mode on this branch: 3.4.0-beta.0, then beta.1, and so on.
       # Without new changesets the version stays the same, which retries a failed publish.
-      - name: Bump version
+      - name: Bump versions
         run: yarn version:packages
 
       # The fork and its Android and iOS engines are built on a Mac and attached to a GitHub release.
@@ -285,8 +285,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build all packages
+        run: |
+          yarn workspace @gebeta/js build
+          yarn workspace @gebeta/react build
+          yarn workspace @gebeta/node build
+
+      # yarn pack rewrites workspace: dependencies.
       - name: Pack
         run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/packs"
+          for name in api core js react node; do
+            yarn workspace "@gebeta/$name" pack -o "$RUNNER_TEMP/packs/gebeta-$name.tgz"
+          done
           VERSION=$(node -p "require('./packages/client/react-native/package.json').version")
           NATIVE_CORE_DIR="$RUNNER_TEMP/native-core" node scripts/pack-rn-beta.mjs "$VERSION" "$RUNNER_TEMP/packs"
 
@@ -295,14 +307,45 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --staged --quiet || git commit -m "chore: release React Native beta [skip ci]"
+          git diff --staged --quiet || git commit -m "chore: release SDK betas [skip ci]"
           git push
 
+      # In dependency order. Versions that are already on npm are skipped, so a failed run can be retried.
       - name: Publish to npm
         run: |
+          set -e
+          publish() {
+            if npm view "$1@$2" version >/dev/null 2>&1; then
+              echo "$1@$2 already published, skipping"
+              return
+            fi
+            npm publish "$3" --tag beta --access public
+          }
+          for pkg in packages/api packages/core packages/client/js packages/client/react packages/server/node; do
+            NAME=$(node -p "require('./$pkg/package.json').name")
+            VERSION=$(node -p "require('./$pkg/package.json').version")
+            case "$VERSION" in
+              *-beta.*) publish "$NAME" "$VERSION" "$RUNNER_TEMP/packs/gebeta-${NAME#@gebeta/}.tgz" ;;
+              *) echo "$NAME@$VERSION is not a beta, skipping" ;;
+            esac
+          done
           VERSION=$(node -p "require('./packages/client/react-native/package.json').version")
-          if npm view "@gebeta/react-native@$VERSION" version >/dev/null 2>&1; then
-            echo "@gebeta/react-native@$VERSION already published, skipping"
-            exit 0
-          fi
-          npm publish "$RUNNER_TEMP/packs/gebeta-react-native-$VERSION.tgz" --tag beta --access public
+          publish "@gebeta/react-native" "$VERSION" "$RUNNER_TEMP/packs/gebeta-react-native-$VERSION.tgz"
+
+      - name: Setup SSH Key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MAP_TILE_SERVER_SSH_KEY }}
+
+      # Only the versioned folder: pages on `current` or `v3` keep the stable release.
+      - name: Deploy the JS SDK beta to CDN
+        env:
+          SERVER_USER: ${{ secrets.MAP_TILE_SERVER_USER }}
+          SERVER_IP: ${{ secrets.MAP_TILE_SERVER_IP }}
+        run: |
+          VERSION=$(node -p "require('./packages/client/js/package.json').version")
+          case "$VERSION" in *-beta.*) ;; *) echo "$VERSION is not a beta"; exit 1 ;; esac
+          REMOTE_BASE=$(ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "echo \$HOME/static/files/gebeta-maps-lib")
+          ssh -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_IP "mkdir -p $REMOTE_BASE/releases/$VERSION"
+          scp -o StrictHostKeyChecking=no -r packages/client/js/dist/* $SERVER_USER@$SERVER_IP:$REMOTE_BASE/releases/$VERSION
+          echo "https://tiles.gebeta.app/static/releases/$VERSION/gebeta-maps.umd.js"

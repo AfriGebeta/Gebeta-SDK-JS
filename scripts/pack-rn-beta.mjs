@@ -22,7 +22,7 @@
  * dependencies installed):
  *   node scripts/pack-rn-beta.mjs 2.0.0-beta.0 [output dir]
  *
- * Releases run this in the Deploy workflow (target react-native-beta), where NATIVE_CORE_DIR points
+ * Releases run this in the Deploy workflow (target npm-beta), where NATIVE_CORE_DIR points
  * at the fork as attached to a GitHub release. See "React Native beta" in BUILD.md.
  */
 
