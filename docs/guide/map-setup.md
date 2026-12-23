@@ -40,7 +40,7 @@ gebetaMap.setLabelsVisible(true); // show them; no reload
 gebetaMap.areLabelsVisible(); // true
 ```
 
-This works with every style, flat or 3D. Markers and layers you added yourself stay. In React and React Native, use the `labelsVisible` prop:
+This works with every style, flat or 3D. Markers, layers you added yourself and the names on [landmark hotspots](./buildings-3d.md#hotspots) stay. In React and React Native, use the `labelsVisible` prop:
 
 ```jsx
 <GebetaMap auth={auth} buildings3D labelsVisible={showNames} />

@@ -264,8 +264,9 @@ export class GebetaMaps {
 
   /**
    * Show or hide the names on the map: places, streets, water, road numbers and points of
-   * interest. Takes effect at once, without reloading the style, and stays in force when the style
-   * changes. Layers and markers you added yourself are not affected.
+   * interest. They disappear on the next frame, and take a moment to come back. The style is not
+   * reloaded, and the setting stays in force when the style changes. Markers, layers you added
+   * yourself and the names on landmark hotspots are not affected.
    *
    * @example
    * ```ts

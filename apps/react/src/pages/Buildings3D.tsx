@@ -33,6 +33,7 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
   const [theme, setTheme] = useState<(typeof THEMES)[number]>('modern');
   const [hidden, setHidden] = useState<Part[]>([]);
   const [hotspots, setHotspots] = useState(true);
+  const [labels, setLabels] = useState(true);
   const gebetaMapRef = useRef<GebetaMapRef>(null);
   const landmarksRef = useRef<LandmarksLayer | null>(null);
 
@@ -46,6 +47,7 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
       <GebetaMap
         ref={gebetaMapRef}
         {...authProps(auth)}
+        labelsVisible={labels}
         center={PLACES['Meskel Sq.'].center}
         zoom={16.4}
         bearing={-30}
@@ -94,6 +96,9 @@ export default function Buildings3D({ auth }: { auth: Auth }) {
             }}
           />{' '}
           Hotspots
+        </label>
+        <label style={{ display: 'block', fontSize: 13, lineHeight: 1.7 }}>
+          <input type="checkbox" checked={labels} onChange={() => setLabels(!labels)} /> Labels
         </label>
         <h4>Fly to</h4>
         {Object.keys(PLACES).map(name => (
