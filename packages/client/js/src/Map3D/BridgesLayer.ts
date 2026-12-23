@@ -17,7 +17,7 @@ import {
   tileOf,
   hexToRgb,
 } from './frame';
-import type { LngLat, SceneFeature, SceneMap, TileId } from './frame';
+import type { SceneFeature, SceneMap, TileId } from './frame';
 import { boundsOf, clipLine, lineLength, overlaps } from './polyline';
 import type { Box, Point } from './polyline';
 import { metersPerPixel, roadWidth } from './roadWidth';

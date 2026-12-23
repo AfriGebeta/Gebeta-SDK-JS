@@ -1009,9 +1009,11 @@ function fitPlatform(rows: Row[], tracks: Row[][]): { rows: Row[]; half: number 
   };
   const [left, right] = offsets.map(median);
   const island = Number.isFinite(left) && Number.isFinite(right);
-  if (!island && !Number.isFinite(left) && !Number.isFinite(right)) return { rows, half: PLATFORM_HALF };
+  if (!island && !Number.isFinite(left) && !Number.isFinite(right))
+    return { rows, half: PLATFORM_HALF };
   // A point with no track found beside it uses the platform's typical distance
-  const offsetAt = (side: 0 | 1, i: number) => (Number.isFinite(offsets[side][i]) ? offsets[side][i] : side ? right : left);
+  const offsetAt = (side: 0 | 1, i: number) =>
+    Number.isFinite(offsets[side][i]) ? offsets[side][i] : side ? right : left;
   let half = PLATFORM_HALF;
   if (island) {
     // An island between two tracks: as wide as the narrowest gap leaves room for
@@ -1022,7 +1024,11 @@ function fitPlatform(rows: Row[], tracks: Row[][]): { rows: Row[]; half: number 
   }
   const moved = rows.map((row, i) => {
     const [l, r] = [offsetAt(0, i), offsetAt(1, i)];
-    const shift = island ? (r - l) / 2 : Number.isFinite(right) ? r - (PLATFORM_EDGE + half) : PLATFORM_EDGE + half - l;
+    const shift = island
+      ? (r - l) / 2
+      : Number.isFinite(right)
+        ? r - (PLATFORM_EDGE + half)
+        : PLATFORM_EDGE + half - l;
     const len = Math.hypot(row.rx, row.ry) || 1;
     return { ...row, x: row.x + (row.rx / len) * shift, y: row.y + (row.ry / len) * shift };
   });
