@@ -99,7 +99,8 @@ OpenStreetMap (`API.Map.Constants.BUILDINGS_3D.RAILWAY_URL`), checked against sa
 The 3D scene is a separate chunk of about 16 KB (gzipped), loaded only with `buildings3D`. All
 trees are drawn in two draw calls at 16 bytes each, all bridges in one, from tiles the map has
 already loaded. The light rail is one mesh and two instanced draws for the trains; while a train
-is in view the map redraws 30 times a second, otherwise only when it moves. `three` is needed only for landmark models.
+is in view the map redraws 30 times a second, otherwise only when it moves. Landmark models are a
+separate entry of about 28 KB (gzipped).
 
 Streets and parks load first, then the buildings, then trees and landmarks. On a device that can't
 keep up, the map draws fewer pixels while it moves and is sharp again when it rests.
@@ -160,7 +161,7 @@ is not drawn. The options marked "Web only" in the types have no effect there.
 ## Landmark models
 
 Notable towers can be drawn as hand-made 3D models instead of plain boxes, the way Mapbox
-renders landmarks. Install `three` (an optional peer dependency) and add a `LandmarksLayer`:
+renders landmarks. Add a `LandmarksLayer`; there is nothing else to install:
 
 ```js
 import { LandmarksLayer } from '@gebeta/js/landmarks';
