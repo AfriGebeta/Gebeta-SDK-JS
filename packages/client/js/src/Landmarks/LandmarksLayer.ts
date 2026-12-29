@@ -1,32 +1,17 @@
-import {
-  BackSide,
-  Box3,
-  BufferAttribute,
-  Camera,
-  Color,
-  DirectionalLight,
-  Group,
-  HemisphereLight,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  PMREMGenerator,
-  RepeatWrapping,
-  Scene,
-  SphereGeometry,
-  Vector3,
-  Vector4,
-  WebGLRenderer,
-} from 'three';
-import type { MeshStandardMaterial, Object3D, Texture } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { API } from '@gebeta/api';
 import { BUILDINGS_3D_LAYER_IDS, BUILDINGS_3D_SOURCE_ID } from '@gebeta/core';
 import { HOTSPOT_DEFAULTS, Hotspots } from './hotspots';
 import { makeDrive, poseAt } from './drive';
 import type { Drive } from './drive';
 import type { HotspotOptions } from './hotspots';
+import { viewProjection } from '../Map3D/frame';
+import { ModelRenderer, boundsOf } from './ModelRenderer';
+import type { Instance, Lighting } from './ModelRenderer';
+import { brightness } from './color';
+import { loadModel } from './gltf';
+import type { Material, Model, Part } from './gltf';
+import { multiply, transform } from './matrix';
+import type { Mat4, Vec3 } from './matrix';
 import { drawPicture } from './picture';
 
 /**
@@ -119,7 +104,7 @@ export interface LandmarksLayerOptions {
 export type LandmarkLighting = 'auto' | 'day' | 'night';
 
 /** Light rig and reflections for one time of day. */
-const LIGHTING = {
+const LIGHTING: Record<'day' | 'night', Lighting> = {
   day: {
     sun: { color: 0xfff6ea, intensity: 1.5 },
     hemisphere: { sky: 0xdfeeff, ground: 0xd6cdbf, intensity: 0.8 },
@@ -137,7 +122,7 @@ const LIGHTING = {
     // Lit interiors behind the curtain wall.
     glow: { color: 0x9cc2ff, intensity: 0.08 },
   },
-} as const;
+};
 
 /** The maplibre-gl `Map` surface this layer needs. */
 interface LandmarkMap {
@@ -169,9 +154,7 @@ interface LandmarkMap {
 
 interface Placed {
   landmark: Landmark;
-  group: Group;
-  /** Fine parts, hidden from afar */
-  details: Object3D[];
+  instance: Instance;
   /** Extruded buildings it replaces */
   buildingIds: Set<string | number>;
   /** Meters above ground of its highest point */
@@ -180,8 +163,8 @@ interface Placed {
   radius: number;
   /** On the map, not just loaded */
   revealed: boolean;
-  /** Textures of its scrolling signs (material `marquee`) */
-  marquees: Texture[];
+  /** Its scrolling signs (materials named `marquee`) and the dots across each */
+  marquees: Array<{ material: Material; dots: number }>;
   /** Its route, when it drives */
   drive: Drive | null;
 }
@@ -194,7 +177,7 @@ const MIN_ZOOM = 14.5;
 const LOAD_DISTANCE = 3000;
 /** Parts thinner than a pixel flicker. Those with a material named `detail` show from this zoom. */
 const DETAIL_ZOOM = 17.4;
-const DETAIL_MATERIAL = 'detail';
+const isDetail = ({ material }: Part): boolean => material.name === 'detail';
 /**
  * A model's dot-matrix signs scroll: the texture of a material named `marquee` slides left one dot
  * (`MARQUEE_DOT` pixels of it) every `MARQUEE_STEP_MS` and wraps round. Only from close by, and only
@@ -211,6 +194,13 @@ const DRIVE_FPS = 30;
 const DRIVE_SPEED = 8;
 const DRIVE_WHEELBASE = 6;
 const RISE_MS = 450;
+/** `gl.REPEAT` */
+const REPEAT = 10497;
+/**
+ * Surfaces are lit as if seen from the layer's origin on the ground, not from the camera, so
+ * reflections stay put while the map turns.
+ */
+const EYE: Vec3 = [0, 0, 0];
 /**
  * A click on a hotspot flies to where the landmark fills `share` of the map, with its foot `offset`
  * below the middle. Towers come toward the camera and need more room above.
@@ -247,7 +237,7 @@ function metersToMercator(lat: number): number {
  * Renders glTF landmark models in the same depth buffer as the 3D buildings, so models and
  * extrusions occlude each other correctly, and hides the generic extrusion under each model.
  *
- * Requires `three` (optional peer dependency) and works best with `buildings3D` enabled.
+ * Works best with `buildings3D` enabled. Needs WebGL 2; without it the extrusions stay.
  *
  * @example
  * ```ts
@@ -265,21 +255,19 @@ function metersToMercator(lat: number): number {
 export class LandmarksLayer {
   readonly id: string;
   private readonly map: LandmarkMap;
-  private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  /** By URL: landmarks with the same one, such as buses, share it. */
+  private readonly models = new Map<string, Promise<Model>>();
   /** Listed landmarks that have not been near the camera yet */
   private waiting: Landmark[] = [];
   private readonly placed = new Map<string, Placed>();
-  private readonly scene = new Scene();
-  private readonly camera = new Camera();
-  private renderer: WebGLRenderer | null = null;
+  private renderer: ModelRenderer | null = null;
+  /** No WebGL 2 */
+  private unsupported = false;
   private origin: { x: number; y: number; scale: number } | null = null;
   private destroyed = false;
   /** The building layers' own filters */
   private readonly filters = new Map<string, unknown>();
   private applied = '';
-  private readonly sun = new DirectionalLight();
-  private readonly hemisphere = new HemisphereLight();
-  private environments: Partial<Record<'day' | 'night', Texture>> = {};
   private readonly occludeLabels: boolean;
   private lighting: LandmarkLighting;
   private timeOfDay: 'day' | 'night' = 'day';
@@ -291,9 +279,6 @@ export class LandmarksLayer {
     this.id = options.layerId ?? 'gebeta-landmarks';
     this.lighting = options.lighting ?? 'auto';
     this.occludeLabels = options.occludeLabels ?? true;
-
-    this.sun.position.set(-0.6, 1, 0.4);
-    this.scene.add(this.sun, this.hemisphere);
 
     this.setHotspots(options.hotspots ?? false);
 
@@ -361,39 +346,27 @@ export class LandmarksLayer {
     this.remove(landmark.id);
     this.origin ??= this.createOrigin(landmark.lngLat);
 
-    const gltf = await this.loader.loadAsync(landmark.url);
+    const model = await this.loadModel(landmark.url);
     if (this.destroyed) return null;
 
-    const group = new Group();
-    group.visible = false;
-    group.add(gltf.scene);
-    this.position(group, landmark);
-    this.scene.add(group);
-    const details: Object3D[] = [];
-    const marquees: Texture[] = [];
-    group.traverse(node => {
-      const { material } = node as Mesh;
-      if (material && !Array.isArray(material) && material.name === DETAIL_MATERIAL) {
-        details.push(node);
-      }
-      const map = (material as MeshStandardMaterial | undefined)?.map;
-      if (material && !Array.isArray(material) && material.name === MARQUEE_MATERIAL && map) {
-        map.wrapS = RepeatWrapping;
-        map.needsUpdate = true;
-        marquees.push(map);
-      }
-    });
-    const box = new Box3().setFromObject(group);
-    const size = box.getSize(new Vector3());
-    const placed = {
+    const scale = landmark.scale ?? 1;
+    const [east, south] = this.toLocal(landmark.lngLat);
+    const instance: Instance = {
+      model,
+      position: [east, landmark.altitude ?? 0, south],
+      rotation: (-(landmark.bearing ?? 0) * Math.PI) / 180,
+      scale: [scale, scale, scale],
+      visible: false,
+    };
+    const { min, max } = boundsOf(instance);
+    const placed: Placed = {
       landmark,
-      group,
-      details,
+      instance,
       buildingIds: new Set(landmark.buildings),
-      top: box.max.y,
-      radius: Math.max(size.x, size.y, size.z) / 2,
+      top: max[1],
+      radius: Math.max(...max.map((v, i) => v - min[i])) / 2,
       revealed: false,
-      marquees,
+      marquees: marqueesOf(model),
       drive: landmark.path
         ? makeDrive(
             landmark.path,
@@ -405,8 +378,17 @@ export class LandmarksLayer {
     };
     this.drive(placed, Date.now() / 1000);
     this.placed.set(landmark.id, placed);
-    this.applyGlow(group);
     return placed;
+  }
+
+  private loadModel(url: string): Promise<Model> {
+    let model = this.models.get(url);
+    if (!model) {
+      model = loadModel(url);
+      this.models.set(url, model);
+      model.catch(() => this.models.delete(url)); // the next one tries again
+    }
+    return model;
   }
 
   /** Swap buildings for models: the models rise once the map under them is there. */
@@ -417,16 +399,16 @@ export class LandmarksLayer {
     await this.tilesLoaded();
     if (this.destroyed) return;
     placed.forEach(item => (item.revealed = true));
-    this.rise(placed.map(({ group, landmark }) => ({ group, scale: landmark.scale ?? 1 })));
+    this.rise(placed.map(({ instance, landmark }) => ({ instance, scale: landmark.scale ?? 1 })));
   }
 
-  private rise(models: Array<{ group: Group; scale: number }>): void {
+  private rise(models: Array<{ instance: Instance; scale: number }>): void {
     const start = performance.now();
     const step = () => {
       const t = Math.min(1, (performance.now() - start) / RISE_MS);
-      for (const { group, scale } of models) {
-        group.visible = true;
-        group.scale.y = scale * Math.max(0.01, 1 - (1 - t) ** 3);
+      for (const { instance, scale } of models) {
+        instance.visible = true;
+        instance.scale[1] = scale * Math.max(0.01, 1 - (1 - t) ** 3);
       }
       if (t === 1 || this.destroyed) this.map.off('render', step);
       this.map.triggerRepaint();
@@ -456,9 +438,12 @@ export class LandmarksLayer {
     this.waiting = this.waiting.filter(landmark => landmark.id !== id);
     const placed = this.placed.get(id);
     if (!placed) return;
-    this.scene.remove(placed.group);
-    disposeObject(placed.group);
     this.placed.delete(id);
+    const { model } = placed.instance;
+    if (![...this.placed.values()].some(({ instance }) => instance.model === model)) {
+      this.models.delete(placed.landmark.url);
+      this.renderer?.release(model);
+    }
     this.hotspots?.delete(id);
     this.applyFilters();
     this.map.triggerRepaint();
@@ -510,53 +495,49 @@ export class LandmarksLayer {
   };
 
   /** Draw the picture of one new hotspot per frame: reading it back makes the GPU wait. */
-  private addNextHotspot(renderer: WebGLRenderer): void {
+  private addNextHotspot(renderer: ModelRenderer): void {
     const next = [...this.placed.values()].find(
       ({ landmark, revealed }) => revealed && landmark.name && !this.hotspots!.has(landmark.id)
     );
     if (!next) return;
-    const { landmark, group } = next;
+    const { landmark, instance } = next;
     let picture: HTMLElement;
     if (landmark.image) {
       picture = Object.assign(new Image(), { src: landmark.image, alt: '', draggable: false });
     } else {
-      const { y } = group.scale;
-      group.scale.y = landmark.scale ?? 1; // it may still be rising
-      this.showDetails(true);
-      renderer.resetState();
+      const scale = landmark.scale ?? 1;
       picture = drawPicture(
         renderer,
-        this.scene,
-        group,
+        { ...instance, scale: [scale, scale, scale], visible: true }, // it may still be rising
+        LIGHTING[this.timeOfDay],
         landmark.facing ?? 135,
         this.hotspotOptions.size * 2
       );
-      group.scale.y = y;
     }
     this.hotspots!.add(landmark.id, landmark.name!, picture);
     this.map.triggerRepaint();
   }
 
-  private updateHotspots(): void {
+  private updateHotspots(matrix: Mat4 | null): void {
     if (!this.hotspots) return;
     const { minZoom, maxDistance } = this.hotspotOptions;
-    if (this.map.getZoom() < Math.max(minZoom, MIN_ZOOM)) {
+    if (!matrix || this.map.getZoom() < Math.max(minZoom, MIN_ZOOM)) {
       this.hotspots.update([]);
       return;
     }
     const { clientWidth, clientHeight } = this.map.getCanvas();
     const { lng, lat } = this.map.getCenter();
     const anchors = [];
-    for (const { landmark, group, top, revealed } of this.placed.values()) {
+    for (const { landmark, instance, top, revealed } of this.placed.values()) {
       if (!revealed || metersBetween(landmark.lngLat, [lng, lat]) > maxDistance) continue;
-      const point = new Vector4(group.position.x, top + HOTSPOT_GAP, group.position.z, 1);
-      point.applyMatrix4(this.camera.projectionMatrix);
-      if (point.w <= 0) continue; // behind the camera
+      const [east, , south] = instance.position;
+      const [x, y, , w] = transform(matrix, [east, top + HOTSPOT_GAP, south]);
+      if (w <= 0) continue; // behind the camera
       anchors.push({
         id: landmark.id,
-        x: ((point.x / point.w + 1) / 2) * clientWidth,
-        y: ((1 - point.y / point.w) / 2) * clientHeight,
-        depth: point.w,
+        x: ((x / w + 1) / 2) * clientWidth,
+        y: ((1 - y / w) / 2) * clientHeight,
+        depth: w,
       });
     }
     this.hotspots.update(anchors);
@@ -565,12 +546,12 @@ export class LandmarksLayer {
   private marqueeTimer: ReturnType<typeof setTimeout> | null = null;
   private driveTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private drive({ drive, group }: Placed, seconds: number): void {
+  private drive({ drive, instance }: Placed, seconds: number): void {
     if (!drive) return;
     const pose = poseAt(drive, seconds, point => this.toLocal(point));
-    group.position.x = pose.x;
-    group.position.z = pose.z;
-    group.rotation.y = pose.rotation;
+    instance.position[0] = pose.x;
+    instance.position[2] = pose.z;
+    instance.rotation = pose.rotation;
   }
 
   /**
@@ -586,8 +567,8 @@ export class LandmarksLayer {
     const { lng, lat } = this.map.getCenter();
     const [cx, cz] = this.toLocal([lng, lat]);
     const near = driving.some(
-      ({ group }) =>
-        group.visible && Math.hypot(group.position.x - cx, group.position.z - cz) < LOAD_DISTANCE
+      ({ instance: { visible, position } }) =>
+        visible && Math.hypot(position[0] - cx, position[2] - cz) < LOAD_DISTANCE
     );
     if (!near) return;
     this.driveTimer = setTimeout(() => {
@@ -601,8 +582,8 @@ export class LandmarksLayer {
     if (this.marqueeTimer || this.map.getZoom() < MARQUEE_ZOOM) return;
     const center = this.map.getCenter();
     const kx = METERS_PER_DEGREE_LAT * Math.cos((center.lat * Math.PI) / 180);
-    const near = [...this.placed.values()].filter(({ marquees, group, landmark }) => {
-      if (marquees.length === 0 || !group.visible) return false;
+    const near = [...this.placed.values()].filter(({ marquees, instance, landmark }) => {
+      if (marquees.length === 0 || !instance.visible) return false;
       const dx = (landmark.lngLat[0] - center.lng) * kx;
       const dy = (landmark.lngLat[1] - center.lat) * METERS_PER_DEGREE_LAT;
       return Math.hypot(dx, dy) < MARQUEE_DISTANCE;
@@ -611,11 +592,7 @@ export class LandmarksLayer {
     const now = performance.now();
     const step = Math.floor(now / MARQUEE_STEP_MS);
     near.forEach(({ marquees }) =>
-      marquees.forEach(texture => {
-        const width = (texture.image as { width?: number } | undefined)?.width ?? 0;
-        const steps = Math.max(1, Math.round(width / MARQUEE_DOT));
-        texture.offset.x = (step % steps) / steps;
-      })
+      marquees.forEach(({ material, dots }) => (material.scroll = (step % dots) / dots))
     );
     this.marqueeTimer = setTimeout(
       () => {
@@ -642,16 +619,13 @@ export class LandmarksLayer {
     this.hotspots?.remove();
     this.hotspots = null;
     if (this.map.getLayer(this.id)) this.map.removeLayer(this.id);
-    Object.values(this.environments).forEach(texture => texture?.dispose());
     this.renderer?.dispose();
     this.renderer = null;
   }
 
   /** Everything on the GPU is gone; the next `style.load` creates a new renderer. */
   private dropRenderer = (): void => {
-    this.renderer?.dispose();
     this.renderer = null;
-    this.environments = {};
   };
 
   private createOrigin(lngLat: [number, number]) {
@@ -664,14 +638,6 @@ export class LandmarksLayer {
     const origin = this.origin!;
     const { x, y } = toMercator(lngLat);
     return [(x - origin.x) / origin.scale, (y - origin.y) / origin.scale];
-  }
-
-  /** Place a model in the layer's local frame: meters, +X east, +Y up, -Z north. */
-  private position(group: Group, landmark: Landmark): void {
-    const [east, south] = this.toLocal(landmark.lngLat);
-    group.position.set(east, landmark.altitude ?? 0, south);
-    group.rotation.y = (-(landmark.bearing ?? 0) * Math.PI) / 180;
-    group.scale.setScalar(landmark.scale ?? 1);
   }
 
   /** setStyle() drops custom layers and filters; put both back before any tile is drawn. */
@@ -699,16 +665,7 @@ export class LandmarksLayer {
     const changed = next !== this.timeOfDay;
     this.timeOfDay = next;
 
-    const rig = LIGHTING[next];
-    this.sun.color.setHex(rig.sun.color);
-    this.sun.intensity = rig.sun.intensity;
-    this.hemisphere.color.setHex(rig.hemisphere.sky);
-    this.hemisphere.groundColor.setHex(rig.hemisphere.ground);
-    this.hemisphere.intensity = rig.hemisphere.intensity;
-    this.scene.environment = this.environments[next] ?? null;
-    this.scene.environmentIntensity = rig.reflections;
     if (changed) {
-      this.placed.forEach(placed => this.applyGlow(placed.group));
       this.hotspots?.clear(); // drawn again in the new light
       this.hotspots?.setTimeOfDay(next);
     }
@@ -718,27 +675,8 @@ export class LandmarksLayer {
   private styleTimeOfDay(): 'day' | 'night' {
     const background = this.map.getStyle()?.layers?.find(layer => layer.type === 'background');
     const color = background?.paint?.['background-color'];
-    if (typeof color !== 'string') return 'day';
-    try {
-      const { r, g, b } = new Color().setStyle(color);
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.15 ? 'night' : 'day';
-    } catch {
-      return 'day';
-    }
-  }
-
-  /** Glass (metallic) surfaces glow at night like lit floors behind a curtain wall. */
-  private applyGlow(root: Object3D): void {
-    const { color, intensity } = LIGHTING[this.timeOfDay].glow;
-    root.traverse(node => {
-      const materials = (node as Mesh).material;
-      for (const material of Array.isArray(materials) ? materials : [materials]) {
-        const standard = material as MeshStandardMaterial | undefined;
-        if (!standard?.isMeshStandardMaterial || standard.metalness < 0.3) continue;
-        standard.emissive.setHex(color);
-        standard.emissiveIntensity = intensity;
-      }
-    });
+    const light = typeof color === 'string' ? brightness(color) : null;
+    return light !== null && light < 0.15 ? 'night' : 'day';
   }
 
   /** First layer after the 3D buildings, so labels stay on top of the models. */
@@ -753,54 +691,39 @@ export class LandmarksLayer {
     return layers.find(layer => (layer as { type?: string }).type === 'symbol')?.id;
   }
 
-  private showDetails(visible: boolean): void {
-    this.placed.forEach(({ details }) => details.forEach(mesh => (mesh.visible = visible)));
-  }
-
   private customLayer() {
     return {
       id: this.id,
       type: 'custom',
       renderingMode: '3d',
-      onAdd: (_map: unknown, gl: WebGLRenderingContext) => {
-        if (this.renderer) return;
-        this.renderer = new WebGLRenderer({
-          canvas: this.map.getCanvas(),
-          context: gl,
-          antialias: true,
-        });
-        this.renderer.autoClear = false;
-        const pmrem = new PMREMGenerator(this.renderer);
-        this.environments.day = pmrem.fromScene(
-          createSkyEnvironment(LIGHTING.day.sky),
-          0.02
-        ).texture;
-        this.environments.night = pmrem.fromScene(
-          createSkyEnvironment(LIGHTING.night.sky),
-          0.02
-        ).texture;
-        pmrem.dispose();
-        this.updateTimeOfDay();
+      onAdd: (_map: unknown, gl: WebGL2RenderingContext) => {
+        this.unsupported = typeof gl.createVertexArray !== 'function';
+        if (!this.unsupported) this.renderer ??= new ModelRenderer(gl);
       },
-      render: (_gl: WebGLRenderingContext, matrix: number[]) => {
+      render: (_gl: unknown, args: unknown) => {
         if (!this.renderer || !this.origin || this.placed.size === 0) return;
         if (this.map.getZoom() < MIN_ZOOM) {
-          this.updateHotspots();
+          this.updateHotspots(null);
           return;
         }
         if (this.hotspots) this.addNextHotspot(this.renderer);
-        this.showDetails(this.map.getZoom() >= DETAIL_ZOOM);
         this.scrollMarquees();
         this.driveModels();
+        // The layer's own frame: meters, +X east, +Y up, +Z south.
         const { x, y, scale } = this.origin;
-        const local = new Matrix4()
-          .makeTranslation(x, y, 0)
-          .scale(new Vector3(scale, -scale, scale))
-          .multiply(new Matrix4().makeRotationX(Math.PI / 2));
-        this.camera.projectionMatrix = new Matrix4().fromArray(matrix).multiply(local);
-        this.renderer.resetState();
-        this.renderer.render(this.scene, this.camera);
-        this.updateHotspots();
+        const local = [scale, 0, 0, 0, 0, 0, scale, 0, 0, scale, 0, 0, x, y, 0, 1];
+        const matrix = multiply(viewProjection(args), local);
+        const detailed = this.map.getZoom() >= DETAIL_ZOOM;
+        this.renderer.draw(
+          [...this.placed.values()].map(({ instance }) => instance),
+          {
+            matrix,
+            eye: EYE,
+            lighting: LIGHTING[this.timeOfDay],
+            shows: part => detailed || !isDetail(part),
+          }
+        );
+        this.updateHotspots(matrix);
       },
     };
   }
@@ -837,7 +760,7 @@ export class LandmarksLayer {
    */
   private applyFilters(): boolean {
     const ids = [...this.placed.values()].flatMap(({ landmark, buildingIds }) =>
-      landmark.replaceBuilding === false ? [] : [...buildingIds]
+      landmark.replaceBuilding === false || this.unsupported ? [] : [...buildingIds]
     );
     const key = ids.join();
     if (key === this.applied) return false;
@@ -853,28 +776,17 @@ export class LandmarksLayer {
   }
 }
 
-/**
- * Reflection environment: blue sky overhead, pale horizon, warm ground. Glass reflects mostly
- * sky at the steep angles a map camera sees towers from, which is what makes it read blue.
- */
-function createSkyEnvironment(colors: { zenith: number; horizon: number; ground: number }): Scene {
-  const geometry = new SphereGeometry(1, 48, 24);
-  const position = geometry.getAttribute('position');
-  const vertexColors = new Float32Array(position.count * 3);
-  const zenith = new Color(colors.zenith);
-  const horizon = new Color(colors.horizon);
-  const ground = new Color(colors.ground);
-  const color = new Color();
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i);
-    if (y >= 0) color.copy(horizon).lerp(zenith, Math.pow(y, 0.6));
-    else color.copy(horizon).lerp(ground, Math.min(1, -y * 4));
-    color.toArray(vertexColors, i * 3);
-  }
-  geometry.setAttribute('color', new BufferAttribute(vertexColors, 3));
-  const sky = new Scene();
-  sky.add(new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, side: BackSide })));
-  return sky;
+/** The scrolling signs of a model, set up to wrap round */
+function marqueesOf({ parts, textures }: Model): Placed['marquees'] {
+  const signs = new Set(
+    parts.map(({ material }) => material).filter(({ name }) => name === MARQUEE_MATERIAL)
+  );
+  return [...signs].flatMap(material => {
+    const texture = textures[material.textures.color?.index ?? -1];
+    if (!texture?.image) return [];
+    texture.wrapS = REPEAT;
+    return [{ material, dots: Math.max(1, Math.round(texture.image.width / MARQUEE_DOT)) }];
+  });
 }
 
 function outerRings(geometry: { type: string; coordinates: unknown }): number[][][] {
@@ -937,17 +849,5 @@ function containsPoint(
       }
     }
     return inside;
-  });
-}
-
-function disposeObject(root: Object3D): void {
-  root.traverse(node => {
-    const mesh = node as Object3D & {
-      geometry?: { dispose(): void };
-      material?: { dispose(): void } | { dispose(): void }[];
-    };
-    mesh.geometry?.dispose();
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    materials.forEach(material => material?.dispose());
   });
 }

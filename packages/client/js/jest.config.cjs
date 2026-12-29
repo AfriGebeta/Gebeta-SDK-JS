@@ -31,6 +31,7 @@ module.exports = {
     '^@gebeta/api$': '<rootDir>/../../api/src/index.ts',
     '^@gebeta/core$': '<rootDir>/../../core/src/index.ts',
     '^maplibre-gl$': '<rootDir>/src/__mocks__/maplibre-gl.ts',
+    '^meshoptimizer/decoder$': '<rootDir>/src/__mocks__/meshopt-decoder.ts',
   },
   moduleFileExtensions: ['ts', 'js', 'json'],
   setupFilesAfterEnv: ['<rootDir>/src/__tests__/setup.ts'],

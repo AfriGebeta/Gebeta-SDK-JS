@@ -1,5 +1,7 @@
-import { Box3, PerspectiveCamera, Sphere, Vector3, WebGLRenderTarget } from 'three';
-import type { Object3D, Scene, WebGLRenderer } from 'three';
+import { boundsOf } from './ModelRenderer';
+import type { Instance, Lighting, ModelRenderer } from './ModelRenderer';
+import { lookAt, multiply, perspective } from './matrix';
+import type { Vec3 } from './matrix';
 
 const FIELD_OF_VIEW = 30;
 /** Towers fit into the round picture; wide, flat models fill it. */
@@ -10,45 +12,31 @@ const SIDE = 20;
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
-/** Picture of one model, alone in its scene, seen from the side it faces. */
+/** Picture of one model, alone, seen from the side it faces. */
 export function drawPicture(
-  renderer: WebGLRenderer,
-  scene: Scene,
-  model: Object3D,
+  renderer: ModelRenderer,
+  model: Instance,
+  lighting: Lighting,
   facing: number,
   pixels: number
 ): HTMLCanvasElement {
-  const box = new Box3().setFromObject(model);
-  const { center, radius } = box.getBoundingSphere(new Sphere());
-  const { x, y, z } = box.getSize(new Vector3());
+  const { min, max } = boundsOf(model);
+  const [x, y, z] = max.map((v, i) => v - min[i]);
+  const center = max.map((v, i) => (v + min[i]) / 2) as Vec3;
+  const radius = Math.hypot(x, y, z) / 2;
   const fit = y > Math.max(x, z) ? FIT.tall : FIT.flat;
   const distance = (radius * fit) / Math.sin(toRadians(FIELD_OF_VIEW / 2));
   const bearing = toRadians(facing + SIDE);
-  const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, distance / 100, distance + radius * 2);
-  camera.position
-    .set(
-      Math.sin(bearing) * Math.cos(toRadians(ELEVATION)),
-      Math.sin(toRadians(ELEVATION)),
-      -Math.cos(bearing) * Math.cos(toRadians(ELEVATION))
-    )
-    .multiplyScalar(distance)
-    .add(center);
-  camera.lookAt(center);
-
-  const others = scene.children.filter(
-    child => child !== model && child.visible && !('isLight' in child)
+  const eye: Vec3 = [
+    center[0] + distance * Math.sin(bearing) * Math.cos(toRadians(ELEVATION)),
+    center[1] + distance * Math.sin(toRadians(ELEVATION)),
+    center[2] - distance * Math.cos(bearing) * Math.cos(toRadians(ELEVATION)),
+  ];
+  const matrix = multiply(
+    perspective(toRadians(FIELD_OF_VIEW), distance / 100, distance + radius * 2),
+    lookAt(eye, center)
   );
-  const target = new WebGLRenderTarget(pixels, pixels, { samples: 4 });
-  const data = new Uint8Array(pixels * pixels * 4);
-  others.forEach(other => (other.visible = false));
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(0x000000, 0);
-  renderer.clear();
-  renderer.render(scene, camera);
-  renderer.readRenderTargetPixels(target, 0, 0, pixels, pixels, data);
-  renderer.setRenderTarget(null);
-  target.dispose();
-  others.forEach(other => (other.visible = true));
+  const data = renderer.drawPicture([model], { matrix, eye, lighting }, pixels);
 
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = pixels;

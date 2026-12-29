@@ -14,15 +14,7 @@ export default defineConfig({
       formats: ['es'],
     },
     rollupOptions: {
-      external: [
-        'react',
-        'react/jsx-runtime',
-        'maplibre-gl',
-        '@gebeta/api',
-        '@gebeta/core',
-        // Optional peer, used only by the landmarks entry
-        /^three($|\/)/,
-      ],
+      external: ['react', 'react/jsx-runtime', 'maplibre-gl', '@gebeta/api', '@gebeta/core'],
       output: {
         entryFileNames: '[name].js',
         chunkFileNames: 'chunks/[name]-[hash].js',

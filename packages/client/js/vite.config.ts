@@ -17,8 +17,7 @@ export default defineConfig({
       formats: ['es'],
     },
     rollupOptions: {
-      // three is an optional peer used only by the landmarks entry.
-      external: ['maplibre-gl', /^three($|\/)/],
+      external: ['maplibre-gl'],
       output: {
         // Keep each entry as its own file (no inlining)
         preserveModules: false,
