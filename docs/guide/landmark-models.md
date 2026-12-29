@@ -25,11 +25,18 @@ No release is needed:
 - **Materials:** PBR metallic-roughness. Glass reads best around `metallic 0.5`,
   `roughness 0.2` with a mid-blue base color; the layer reflects a sky environment.
   Keep textures small (≤ 1024 px) and few.
+- **Extensions:** `KHR_mesh_quantization`, `KHR_texture_transform`, `KHR_materials_unlit`,
+  `KHR_materials_emissive_strength` and `EXT_texture_webp`. Coats, sheen, transmission and other
+  material extensions are ignored; a model that requires anything else is not shown.
+- **Still:** animations, bones, lights, points and lines are not drawn.
 - **Budget:** aim for under 50k triangles and under 2 MB per landmark.
 - **Look:** symbolic, recognizable shapes rather than photo-real detail, so labels and icons
   stay readable on top.
 
 ## Placing a model
+
+The layer draws the models itself, so there is nothing to install besides the SDK. It needs WebGL 2;
+in a browser without it the map keeps the extruded buildings.
 
 ```js
 import { LandmarksLayer } from '@gebeta/js/landmarks';
