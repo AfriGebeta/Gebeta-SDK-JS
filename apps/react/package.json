@@ -12,8 +12,7 @@
     "@gebeta/react": "latest",
     "maplibre-gl": "^4.0.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "three": "^0.170.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

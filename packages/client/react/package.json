@@ -66,12 +66,6 @@
     "vite": "^5.0.0"
   },
   "peerDependencies": {
-    "react": "^19.0.0",
-    "three": ">=0.160.0"
-  },
-  "peerDependenciesMeta": {
-    "three": {
-      "optional": true
-    }
+    "react": "^19.0.0"
   }
 }

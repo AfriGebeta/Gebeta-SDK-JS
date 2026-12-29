@@ -265,7 +265,7 @@ export class LocalFrame {
 }
 
 /** v3/v4 pass the matrix itself to a custom layer, v5 an object holding it. */
-function viewProjection(args: unknown): ArrayLike<number> {
+export function viewProjection(args: unknown): ArrayLike<number> {
   if ((args as ArrayLike<number>).length === 16) return args as ArrayLike<number>;
   return (args as { defaultProjectionData: { mainMatrix: ArrayLike<number> } })
     .defaultProjectionData.mainMatrix;
